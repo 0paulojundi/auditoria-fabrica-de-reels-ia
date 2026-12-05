@@ -1,0 +1,102 @@
+﻿{% from "_ic.html" import ic, logo %}<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{% block titulo %}Painel{% endblock %} · Auditoria</title>
+<meta name="theme-color" content="#12162a">
+<meta name="description" content="{{ APP_NOME }}">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Auditoria">
+<link rel="preload" href="/fonts/Fredoka.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="/css/app.css?v=3">
+</head>
+<body>
+{% block pagina %}
+{% set ep = request.endpoint %}
+{% set pa = request.view_args.get('p') if request.view_args else None %}
+<div class="app">
+  <aside class="lateral">
+    <a class="marca" href="{{ url_for('inicio') }}">{{ logo() }}<span><b>Auditoria</b><small>FÁBRICA DE REELS IA</small></span></a>
+    <nav class="nav">
+      {% if meus|length > 1 %}<a href="{{ url_for('inicio') }}" class="{{ 'ativo' if ep=='inicio' }}">{{ ic('inicio') }}Visão geral</a>{% endif %}
+      <a href="{{ url_for('vendas') }}" class="{{ 'ativo' if ep=='vendas' }}">{{ ic('vendas') }}Vendas</a>
+      <a href="{{ url_for('avisos') }}" class="{{ 'ativo' if ep=='avisos' }}">{{ ic('avisos') }}Avisos<span class="badge-n"></span></a>
+      <div class="nav-tit">{{ 'Perfis' if meus|length > 1 else 'Seu perfil' }}</div>
+      {% for p in meus %}
+      <a href="{{ url_for('inicio') if (pa==p and meus|length > 1) else url_for('projeto', p=p) }}" class="{{ 'ativo' if pa==p }}" title="{{ 'Clique de novo para voltar à visão geral' if pa==p and meus|length > 1 else '' }}"><span class="dot" style="background:{{ PROJETOS[p].cor }}"></span>{{ PROJETOS[p].nome }}</a>
+      {% endfor %}
+      {% if usuario.papel == 'admin' %}
+      <div class="nav-tit">Administração</div>
+      <a href="{{ url_for('gerenciar') }}" class="{{ 'ativo' if ep=='gerenciar' }}">{{ ic('contas') }}Contas</a>
+      <a href="{{ url_for('integracoes') }}" class="{{ 'ativo' if ep=='integracoes' }}">{{ ic('integra') }}Integrações</a>
+      {% endif %}
+    </nav>
+    <div class="rodape">
+      <button class="btn ghost sm" data-instalar>{{ ic('baixar') }}Instalar app</button>
+      <a class="quem" href="{{ url_for('conta') }}" style="color:var(--cream);text-decoration:none">
+        <span class="avatar">{{ usuario.nome[:1]|upper }}</span>
+        <span><b style="font-size:14px">{{ usuario.nome }}</b><br><small class="mut">{{ 'Administrador' if usuario.papel=='admin' else 'Gestor' }}</small></span>
+      </a>
+      <form method="post" action="{{ url_for('sair') }}" data-sair><input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="btn ghost sm" style="width:100%">{{ ic('sair') }}Sair</button></form>
+    </div>
+  </aside>
+
+  <main class="conteudo">
+    <div class="topo-movel">
+      <a class="marca" href="{{ url_for('inicio') }}">{{ logo() }}<span><b>Auditoria</b><small>FÁBRICA DE REELS IA</small></span></a>
+      <a class="avatar" href="{{ url_for('conta') }}" aria-label="Minha conta">{{ usuario.nome[:1]|upper }}</a>
+    </div>
+    {% if meus|length > 1 %}
+    <div class="chips" style="display:none" id="chips-m">
+      {% for p in meus %}<a class="chip {{ 'ativo' if pa==p }}" href="{{ url_for('inicio') if pa==p else url_for('projeto', p=p) }}"><i style="background:{{ PROJETOS[p].cor }}"></i>{{ PROJETOS[p].nome }}{% if pa==p %}<span class="chip-x" aria-label="Sair do filtro">✕</span>{% endif %}</a>{% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="banner" id="banner-instalar">
+      <span style="width:40px;height:40px;flex:0 0 40px">{{ logo() }}</span>
+      <p><b>Instale o app Auditoria</b>Abre direto do celular ou do computador, em tela cheia.</p>
+      <button class="btn sm" data-instalar>Instalar</button>
+      <button class="btn ghost sm" data-fechar="instalar_fechado" aria-label="Fechar">✕</button>
+    </div>
+    <div class="banner" id="banner-push">
+      <span class="ic venda" style="width:40px;height:40px;border-radius:12px;display:grid;place-items:center">{{ ic('avisos') }}</span>
+      <p><b>Ative as notificações</b>Receba um aviso a cada vídeo publicado e a cada venda pelo cupom.</p>
+      <button class="btn sm" data-push>Ativar notificações</button>
+      <button class="btn ghost sm" data-fechar="push_fechado" aria-label="Fechar">✕</button>
+    </div>
+
+    {% for m in get_flashed_messages() %}<div class="flash">{{ m }}</div>{% endfor %}
+    <div id="corpo">{% block corpo %}{% endblock %}</div>
+  </main>
+</div>
+
+<nav class="tabbar">
+  {% if meus|length > 1 %}<a href="{{ url_for('inicio') }}" class="{{ 'ativo' if ep=='inicio' or pa }}">{{ ic('inicio') }}Início</a>
+  {% else %}<a href="{{ url_for('projeto', p=meus[0]) }}" class="{{ 'ativo' if pa }}">{{ ic('grafico') }}Perfil</a>{% endif %}
+  <a href="{{ url_for('vendas') }}" class="{{ 'ativo' if ep=='vendas' }}">{{ ic('vendas') }}Vendas</a>
+  <a href="{{ url_for('avisos') }}" class="{{ 'ativo' if ep=='avisos' }}">{{ ic('avisos') }}Avisos<span class="badge-n" style="position:absolute;top:0;right:4px"></span></a>
+  {% if usuario.papel == 'admin' %}<a href="{{ url_for('gerenciar') }}" class="{{ 'ativo' if ep in ('gerenciar','integracoes') }}">{{ ic('contas') }}Admin</a>{% endif %}
+  <a href="{{ url_for('conta') }}" class="{{ 'ativo' if ep=='conta' }}">{{ ic('conta') }}Conta</a>
+</nav>
+{% endblock %}
+<div id="toasts"></div>
+<script>
+window.APP = {csrf: "{{ csrf }}", logado: {{ 'true' if usuario else 'false' }}, uid: {{ (uid or '')|tojson }},
+  vapid: {{ (vapid or '')|tojson }}, projeto: {{ (request.view_args.get('p') if request.view_args else None)|tojson }},
+  velho: {{ 'true' if velho is defined and velho else 'false' }}};
+if (matchMedia('(max-width:900px)').matches) { var c = document.getElementById('chips-m'); if (c) { c.style.display = 'flex'; var at = c.querySelector('.ativo'); if (at) c.scrollLeft += at.getBoundingClientRect().left - c.getBoundingClientRect().left - 14; } }
+document.querySelectorAll('[data-sair]').forEach(function (f) { f.addEventListener('submit', function () { if (window.caches) caches.keys().then(function (k) { k.forEach(function (x) { caches.delete(x); }); }); }); });
+</script>
+<script src="/js/charts.js?v=7"></script>
+<script src="/js/app.js?v=5"></script>
+<div id="scripts-pagina" hidden>{% block scripts %}{% endblock %}</div>
+</body>
+</html>
+

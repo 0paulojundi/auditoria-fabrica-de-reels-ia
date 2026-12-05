@@ -1,0 +1,13 @@
+{% macro cards_redes(rs) %}
+<div class="grade g3">{% for r in REDES %}{% set x = rs.redes[r] %}
+  <div class="card rede-card reveal">
+    <div class="rc-cab"><i style="background:{{ REDE_COR[r] }}"></i><h3>{{ REDE_NOME[r] }}</h3>
+      <span class="mut peq">{{ x.posts }} post(s) publicado(s){% if r != 'youtube' %} · Buffer, 1x/dia{% else %} · ao vivo{% endif %}</span></div>
+    <div class="rc-grade">
+      <div><small>Views hoje</small><b data-count="{{ x.views.hoje }}">0</b><em>ontem {{ num(x.views.ontem) }}</em></div>
+      <div><small>Curtidas hoje</small><b data-count="{{ x.curtidas.hoje }}">0</b><em>ontem {{ num(x.curtidas.ontem) }}</em></div>
+    </div>
+  </div>{% endfor %}
+</div>
+{% if not rs.tem_hist %}<div class="mut peq" style="margin-top:8px">Os números por dia começam a partir do 2º dia de leitura: o app guarda um retrato por dia e compara com o anterior.</div>{% endif %}
+{% endmacro %}

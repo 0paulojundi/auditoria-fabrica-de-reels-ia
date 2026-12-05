@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% from "_ic.html" import ic %}
+{% from "_feed.html" import feed, sync_status %}
+{% from "_redes.html" import cards_redes %}
+{% block titulo %}{{ PROJETOS[p].nome }}{% endblock %}
+{% block corpo %}
+{% set P = PROJETOS[p] %}{% set V = vd.res[p] %}
+<div class="topo reveal">
+  <div style="display:flex;gap:14px;align-items:center">
+    <span style="width:8px;align-self:stretch;border-radius:6px;background:{{ P.cor }}"></span>
+    <div><div class="sobre">Perfil · cupom <span class="cupom" style="margin-left:4px">{{ P.cupom }}</span></div><h1>{{ P.nome }}</h1>
+    <div class="mut peq">{{ d.cont.get('sent', 0) }} de {{ d.total }} posts publicados{% if d.proximo %} · próximo em {{ local(d.proximo[0]) }}: “{{ d.proximo[1] }}”{% endif %}</div></div>
+  </div>
+  {{ sync_status(atualizado) }}
+</div>
+{% if d.erro %}<div class="flash alerta">Não consegui ler a Buffer deste perfil: {{ d.erro }}</div>{% endif %}
+
+<div class="grade g5">
+  <div class="card kpi amarelo-k reveal"><div class="rot">{{ ic('cupom') }}Vendas com {{ P.cupom }}</div><div class="val" data-count="{{ V.qtd }}">0</div><div class="sub">últimos 30 dias{% if V.estornos %} · {{ V.estornos }} estorno(s){% endif %}</div>{{ ic('cupom','ico') }}</div>
+  <div class="card kpi reveal"><div class="rot">{{ ic('dinheiro') }}Faturamento</div><div class="val" data-count="{{ V.bruto / 100 }}" data-fmt="brl">R$ 0</div><div class="sub">líquido {{ brl(V.liquido) }}</div>{{ ic('dinheiro','ico') }}</div>
+  <div class="card kpi reveal"><div class="rot">{{ ic('olho') }}Views na semana</div><div class="val" data-count="{{ rs.tot.views.semana }}">0</div><div class="sub">últimos 7 dias · {{ num(rs.tot.curtidas.semana) }} curtidas</div>{{ ic('olho','ico') }}</div>
+  <div class="card kpi reveal"><div class="rot">{{ ic('olho') }}Views no mês</div><div class="val" data-count="{{ rs.tot.views.mes }}">0</div><div class="sub">últimos 30 dias · {{ num(rs.tot.curtidas.mes) }} curtidas</div>{{ ic('olho','ico') }}</div>
+  <div class="card kpi reveal"><div class="rot">{{ ic('grafico') }}Engajamento médio</div><div class="val" {% if d.geral.eng is not none %}data-count="{{ d.geral.eng }}" data-casas="1"{% endif %}>{{ '–' if d.geral.eng is none else '0' }}</div><div class="sub">% por post publicado</div>{{ ic('grafico','ico') }}</div>
+</div>
+
+<div class="cab secao reveal" style="margin-bottom:12px"><h2>Por rede</h2><span class="mut peq">views e curtidas do dia</span></div>
+{{ cards_redes(rs) }}
+
+<div class="card secao reveal"><div class="cab"><h2>Evolução diária</h2><span class="mut peq">uma linha por rede · ganho por dia</span></div><div id="g-evo"></div></div>
+
+<div class="grade g-21 secao">
+  <div class="card reveal"><div class="cab"><h2>Views por vídeo</h2><span class="mut peq">cada barra soma as 3 redes</span></div><div id="g-videos"></div></div>
+  <div class="card reveal"><div class="cab"><h2>Por rede</h2>
+    <div class="chips" style="margin:0" id="met">{% for k, rot in [('views','Views'),('curtidas','Curtidas'),('compart','Compart.'),('comentarios','Coment.')] %}<button class="chip {{ 'ativo' if loop.first }}" data-k="{{ k }}">{{ rot }}</button>{% endfor %}</div></div>
+    <div id="g-redes"></div>
+    <div class="tabela-wrap" style="margin-top:16px"><table>
+      <thead><tr><th>Rede</th><th class="n">Engaj.</th><th class="n">Assist. médio</th><th class="n">Salvos</th></tr></thead>
+      <tbody>{% for r in REDES %}<tr><td><span class="rede"><i style="background:{{ REDE_COR[r] }}"></i>{{ REDE_NOME[r] }}</span></td>
+        <td class="n">{{ (num(d.tot[r].eng, 1) ~ '%') if d.tot[r].eng is not none else '–' }}</td>
+        <td class="n">{{ (num(d.tot[r].media, 1) ~ ' s') if d.tot[r].media is not none else '–' }}</td>
+        <td class="n">{{ num(d.tot[r].get('salvos')) if d.tot[r].get('salvos') is not none else '–' }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </div>
+</div>
+
+<div class="card secao reveal"><div class="cab"><h2>Vendas com o cupom {{ P.cupom }}</h2><span class="mut peq">por dia · últimos 30 dias</span></div><div id="g-dias"></div></div>
+
+<div class="card secao reveal"><div class="cab"><h2>Vídeos</h2><span class="mut peq">views em cada rede · ponto verde = ao vivo · "medindo…" = a Buffer ainda não mediu (~1 dia)</span></div>
+  <div class="tabela-wrap"><table>
+    <thead><tr><th>#</th><th>Vídeo</th><th>Data</th>{% for r in REDES %}<th class="n"><span class="rede"><i style="background:{{ REDE_COR[r] }}"></i>{{ REDE_NOME[r] }}</span></th>{% endfor %}<th class="n">Total</th></tr></thead>
+    <tbody>{% for v in d.videos %}<tr>
+      <td class="mut">{{ v.n }}</td>
+      <td style="min-width:220px"><b style="font-weight:600">{{ v.titulo }}</b></td>
+      <td class="mut peq" style="white-space:nowrap">{{ local(v.quando) }}</td>
+      {% for r in REDES %}{% set i = v.redes.get(r) %}<td class="n" style="white-space:nowrap">
+        {% if not i %}<span class="mut">–</span>
+        {% elif i.status == 'sent' and i.aguardando %}<span class="selo agendado" title="{{ 'Conecte a chave do YouTube (YOUTUBE_API_KEY) para ver na hora.' if r == 'youtube' else 'A Buffer mede as métricas cerca de 1x por dia.' }}">medindo…</span>{% if i.link %} <a href="{{ i.link }}" target="_blank" rel="noopener noreferrer" title="Abrir post">↗</a>{% endif %}
+        {% elif i.status == 'sent' %}{% if i.ao_vivo %}<span class="vivo" title="Ao vivo" style="display:inline-block;width:6px;height:6px;margin-right:5px;vertical-align:middle"></span>{% endif %}<span title="{% for k, rot, _ in COLUNAS %}{% if i.m.get(k) is not none %}{{ rot }}: {{ num(i.m.get(k), 1 if k in ('eng','media') else 0) }}&#10;{% endif %}{% endfor %}">{{ num(i.m.get('views') or 0) }}</span>{% if i.link %} <a href="{{ i.link }}" target="_blank" rel="noopener noreferrer" title="Abrir post">↗</a>{% endif %}
+        {% elif i.status == 'error' %}<span class="selo erro"><i></i>Erro</span>
+        {% else %}<span class="selo agendado">{{ STATUS.get(i.status, i.status) }}</span>{% endif %}</td>{% endfor %}
+      <td class="n"><b>{{ num(v.views) if v.publicado else '–' }}</b></td>
+    </tr>{% else %}<tr><td colspan="7"><div class="vazio">Nenhum post encontrado na Buffer deste perfil.</div></td></tr>{% endfor %}</tbody>
+  </table></div>
+  <div class="mut peq" style="margin-top:8px">Passe o mouse sobre o número para ver alcance, curtidas, comentários, compartilhamentos e tempo assistido.</div>
+</div>
+
+<div class="grade g2 secao">
+  <div class="card reveal"><div class="cab"><h2>Vendas recentes</h2><a class="peq" href="{{ url_for('vendas') }}">ver todas</a></div>
+    {% set lst = vd.lista|selectattr('proj', 'equalto', p)|list %}
+    {% if lst %}<div class="tabela-wrap"><table><tbody>{% for s in lst[:8] %}<tr>
+      <td class="peq mut" style="white-space:nowrap">{{ local(s.quando) }}</td><td>{{ s.produto or 'Produto' }}</td>
+      <td><span class="selo {{ 'ok' if s.status in ('paid','approved','authorized','completed') else ('erro' if s.status in ('refunded','chargedback','refused') else '') }}"><i></i>{{ VENDA_STATUS.get(s.status, s.status) }}</span></td>
+      <td class="n">{{ brl(s.bruto) }}</td></tr>{% endfor %}</tbody></table></div>
+    {% else %}<div class="vazio">{{ ic('cupom') }}<div>Nenhuma venda com o cupom {{ P.cupom }} ainda.</div></div>{% endif %}
+  </div>
+  <div class="card reveal"><div class="cab"><h2>Avisos</h2></div>{{ feed(eventos, 'Quando um vídeo deste perfil for publicado ou vender pelo cupom, aparece aqui.') }}</div>
+</div>
+
+<div class="card secao reveal"><div class="cab"><h2>Insights da revisão semanal</h2><span class="mut peq">{% if ins %}{{ ins.semana or '' }} · enviado {{ local(ins.em) }}{% endif %}</span></div>
+  {% if ins %}<div class="md">{{ ins.md|md|safe }}</div>
+  {% else %}<div class="vazio">{{ ic('luz') }}<div>A revisão de segunda às 23h analisa gancho, desenvolvimento, fechamento e palavras-chave de cada vídeo e publica o resultado aqui.</div></div>{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const G = {{ graf|tojson }};
+Charts.stackH(document.getElementById('g-videos'), G.videos.map((v) => ({label: v.label, parts: v.parts})), G.redes, {vazio: 'Nenhum vídeo publicado ainda.'});
+const gr = document.getElementById('g-redes');
+const pinta = (k) => Charts.barsH(gr, G.porRede[k], {vazio: 'Sem números ainda.'});
+pinta('views');
+document.querySelectorAll('#met .chip').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('#met .chip').forEach((x) => x.classList.toggle('ativo', x === b)); pinta(b.dataset.k);
+}));
+Charts.columns(document.getElementById('g-dias'), G.serie, G.series, {height: 180, vazio: 'Nenhuma venda com este cupom nos últimos 30 dias.'});
+Charts.evolucao(document.getElementById('g-evo'), G.evo, G.redes, {perfil: {{ p|tojson }}, linhas: true, vazio: 'A evolução começa a aparecer a partir do 2º dia de leitura: o app guarda um retrato por dia.'});
+</script>
+{% endblock %}
