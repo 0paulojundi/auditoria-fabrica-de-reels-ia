@@ -1,0 +1,23 @@
+{% from "_ic.html" import ic %}
+{% macro feed(eventos, vazio='Nenhum aviso ainda.') -%}
+{% if eventos %}
+<ul class="feed">
+{% for e in eventos %}
+  <li>
+    <span class="ic {{ e.tipo }} feed-ic">{{ ic({'publicado':'play','venda':'dinheiro','erro':'erro','reembolso':'erro'}.get(e.tipo,'avisos')) }}</span>
+    <div style="min-width:0;flex:1">
+      <b>{{ e.titulo }}</b>
+      <div class="peq mut" style="overflow:hidden;text-overflow:ellipsis">{{ e.corpo }}</div>
+      <small>{{ local(e.ts) }}{% if e.proj %} · {{ PROJETOS[e.proj].nome }}{% endif %}{% if e.link %} · <a href="{{ e.link }}" target="_blank" rel="noopener noreferrer">abrir post</a>{% endif %}</small>
+    </div>
+  </li>
+{% endfor %}
+</ul>
+{% else %}
+<div class="vazio">{{ ic('avisos') }}<div>{{ vazio }}</div></div>
+{% endif %}
+{%- endmacro %}
+
+{% macro sync_status(atualizado) -%}
+<span class="status-sync" id="status-sync"><span class="vivo"></span>Ao vivo · atualizado {{ local(atualizado) if atualizado else 'agora há pouco' }}</span>
+{%- endmacro %}

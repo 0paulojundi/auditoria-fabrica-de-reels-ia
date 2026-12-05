@@ -1,0 +1,4 @@
+flask==3.1.*
+requests==2.*
+pywebpush==2.*
+tzdata

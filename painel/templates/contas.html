@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% from "_ic.html" import ic %}
+{% block titulo %}Contas{% endblock %}
+{% block corpo %}
+<div class="topo reveal"><div><div class="sobre">Administração</div><h1>Contas</h1>
+  <div class="mut peq">O gestor vê só os perfis marcados: números, vendas do cupom, insights e avisos. O admin vê tudo.</div></div>
+  <a class="btn" href="#nova">+ Nova conta</a></div>
+
+<div class="grade" style="grid-template-columns:repeat(auto-fill,minmax(330px,1fr))">
+{% for uid_, u in lista %}
+  <form class="card reveal" method="post">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="usuario" value="{{ uid_ }}">
+    <div style="display:flex;gap:12px;align-items:center">
+      <span class="avatar">{{ u.nome[:1]|upper }}</span>
+      <div style="flex:1;min-width:0"><b>{{ u.nome }}</b><div class="peq mut">{{ uid_ }}{% if uid_ == uid %} · você{% endif %}</div></div>
+      <span class="selo {{ 'amarelo' if u.papel=='admin' else '' }}">{{ 'Admin' if u.papel=='admin' else 'Gestor' }}</span>
+    </div>
+    {% if u.papel != 'admin' %}<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px">{% for p in u.projetos %}<span class="chip" style="padding:4px 10px;font-size:12px"><i style="background:{{ PROJETOS[p].cor }}"></i>{{ PROJETOS[p].nome }}</span>{% else %}<span class="selo erro">Nenhum perfil</span>{% endfor %}</div>{% endif %}
+    <details style="margin-top:12px"><summary class="peq" style="cursor:pointer;color:var(--yellow)">Editar</summary>
+      <label>Nome</label><input name="nome" value="{{ u.nome }}">
+      <label>Cargo</label><select name="papel"><option value="gestor" {{ 'selected' if u.papel=='gestor' }}>Gestor</option><option value="admin" {{ 'selected' if u.papel=='admin' }}>Admin</option></select>
+      <label>Perfis que pode ver</label>
+      {% for p in PROJETOS %}<label class="chk"><input type="checkbox" name="projetos" value="{{ p }}" {{ 'checked' if p in u.projetos }}>{{ PROJETOS[p].nome }}</label>{% endfor %}
+      <label>Nova senha (vazio = manter)</label><input name="senha" type="password" autocomplete="new-password">
+      <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap">
+        <button class="btn sm" name="acao" value="salvar">Salvar</button>
+        {% if uid_ != uid %}<button class="btn perigo sm" name="acao" value="excluir" onclick="return confirm('Excluir a conta {{ uid_ }}?')">Excluir</button>{% endif %}
+      </div>
+    </details>
+  </form>
+{% endfor %}
+</div>
+
+<form class="card destaque secao reveal" id="nova" method="post">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="acao" value="criar">
+  <h2>Nova conta</h2>
+  <div class="grade g4" style="gap:12px">
+    <div><label>Nome</label><input name="nome" required></div>
+    <div><label>Usuário</label><input name="usuario" required autocomplete="off" autocapitalize="none"></div>
+    <div><label>Senha inicial (mín. 8)</label><input name="senha" type="password" required autocomplete="new-password"></div>
+    <div><label>Cargo</label><select name="papel"><option value="gestor">Gestor</option><option value="admin">Admin</option></select></div>
+  </div>
+  <label>Perfis que pode ver</label>
+  {% for p in PROJETOS %}<label class="chk"><input type="checkbox" name="projetos" value="{{ p }}">{{ PROJETOS[p].nome }}</label>{% endfor %}
+  <div style="margin-top:16px"><button class="btn">Criar conta</button></div>
+</form>
+{% endblock %}

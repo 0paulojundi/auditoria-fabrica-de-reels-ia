@@ -1,0 +1,527 @@
+"""Auditoria - Fabrica de Reels IA: analytics, vendas por cupom, insights, avisos e contas."""
+import hashlib
+import hmac
+import json
+import logging
+import os
+import secrets
+import time
+from collections import defaultdict
+from datetime import date, datetime, timedelta, timezone
+from functools import wraps
+
+from flask import (Flask, abort, flash, g, jsonify, redirect, render_template, request, session,
+                   url_for)
+
+from . import contas, fontes, push, store, sync
+from .metricas import COLUNAS, HIST, SOMA, do_post, norm  # noqa: F401
+from .config import (APP_NOME, PROJETOS, REDE_COR, REDE_NOME, REDES, SITE_VENDAS, TZ, env)
+
+logging.basicConfig(level=logging.INFO)
+app = Flask(__name__)
+app.secret_key = env("SECRET_KEY") or "troque-esta-chave-no-vercel"
+app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
+                  SESSION_COOKIE_SECURE=bool(env("VERCEL")), PERMANENT_SESSION_LIFETIME=60 * 60 * 24 * 30)
+
+STATUS = {"scheduled": "Agendado", "sending": "Enviando", "sent": "Publicado", "error": "Erro"}
+VENDA_STATUS = {"paid": "Aprovada", "approved": "Aprovada", "authorized": "Autorizada", "completed": "Aprovada",
+                "waiting_payment": "Aguardando pagamento", "refused": "Recusada", "refunded": "Reembolsada",
+                "chargedback": "Chargeback", "pending_refund": "Reembolso pendente",
+                "refund_requested": "Reembolso pedido", "processing": "Processando", "pending": "Pendente"}
+
+def local(s, fmt="%d/%m %H:%M"):
+    d = sync.iso(s) if isinstance(s, str) else s
+    return d.astimezone(TZ).strftime(fmt) if d else "-"
+
+
+def num(v, casas=0):
+    if v is None or v == "":
+        return "–"
+    if casas or (isinstance(v, float) and not v.is_integer()):
+        return f"{v:,.{casas or 1}f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    return f"{int(v):,}".replace(",", ".")
+
+
+def brl(centavos):
+    return "R$ " + num((centavos or 0) / 100, 2)
+
+
+app.jinja_env.globals.update(PROJETOS=PROJETOS, REDES=REDES, REDE_NOME=REDE_NOME, REDE_COR=REDE_COR,
+                             STATUS=STATUS, VENDA_STATUS=VENDA_STATUS, COLUNAS=COLUNAS, APP_NOME=APP_NOME,
+                             local=local, num=num, brl=brl, SITE_VENDAS=SITE_VENDAS, yt_intervalo=sync.yt_intervalo)
+
+
+# ------------------------------------------------------------------ seguranca
+@app.before_request
+def antes():
+    g.uid = session.get("u")
+    g.u = contas.todas().get(g.uid) if g.uid else None
+    if g.uid and not g.u:
+        session.clear()
+    if "csrf" not in session:
+        session["csrf"] = secrets.token_hex(16)
+    if request.method == "POST" and not request.path.startswith("/api/") and \
+            request.form.get("csrf") != session["csrf"]:
+        abort(400, "Formulário expirado. Recarregue a página.")
+
+
+@app.context_processor
+def ctx():
+    velho = False
+    if g.u:
+        em = store.get("sync_em")
+        velho = not em or sync.agora() - sync.iso(em) > timedelta(seconds=60)
+    return {"usuario": g.u, "uid": g.uid, "csrf": session.get("csrf"), "velho": velho,
+            "meus": contas.visiveis(g.u) if g.u else [], "vapid": push.chave_publica()}
+
+
+@app.after_request
+def cab(r):
+    r.headers.setdefault("X-Frame-Options", "DENY")
+    r.headers.setdefault("X-Content-Type-Options", "nosniff")
+    r.headers.setdefault("Referrer-Policy", "same-origin")
+    if r.mimetype == "text/html":
+        r.headers["Cache-Control"] = "no-store"
+    return r
+
+
+def login_req(f):
+    @wraps(f)
+    def w(*a, **k):
+        if not g.u:
+            if request.path.startswith("/api/"):
+                return jsonify(erro="login"), 401
+            return redirect(url_for("entrar", proximo=request.path))
+        return f(*a, **k)
+    return w
+
+
+def admin_req(f):
+    @wraps(f)
+    @login_req
+    def w(*a, **k):
+        if g.u["papel"] != "admin":
+            abort(403)
+        return f(*a, **k)
+    return w
+
+
+def checar(p):
+    if p not in PROJETOS or not contas.pode_ver(g.u, p):
+        abort(404)
+
+
+def _bate(token_env, recebido):
+    esperado = env(token_env)
+    return bool(esperado) and hmac.compare_digest(esperado, recebido or "")
+
+
+# ------------------------------------------------------------------ dados
+def dados_projeto(p):
+    salvo = store.get(f"posts:{p}", {}) or {}
+    posts = salvo.get("posts", {})
+    videos = {}
+    tot = {r: defaultdict(float) for r in REDES}
+    eng, media = defaultdict(list), defaultdict(list)
+    cont = defaultdict(int)
+    proximo = None
+    yt = (store.get("yt_vivo", {}) or {}).get("dados") or {}
+    ig = sync.ig_dados()
+    for pid, i in posts.items():
+        m, ao_vivo = do_post(i, yt, ig, p)  # YouTube: numeros ao vivo no lugar dos da Buffer (1x/dia)
+        if ao_vivo:
+            i = {**i, "ao_vivo": True}
+        quando = sync.iso(i.get("sentAt") or i.get("dueAt"))
+        chave = i["titulo"]
+        v = videos.setdefault(chave, {"titulo": chave, "redes": {}, "quando": quando, "views": 0})
+        if quando and (v["quando"] is None or quando < v["quando"]):
+            v["quando"] = quando
+        v["redes"][i["rede"]] = {**i, "m": m}
+        cont[i["status"]] += 1
+        if i["status"] == "sent":
+            v["views"] += m.get("views") or 0
+            for k in SOMA:
+                if isinstance(m.get(k), (int, float)) and i["rede"] in tot:
+                    tot[i["rede"]][k] += m[k]
+            if isinstance(m.get("eng"), (int, float)):
+                eng[i["rede"]].append(m["eng"])
+            if isinstance(m.get("media"), (int, float)) and m.get("views"):
+                media[i["rede"]].append(m["media"])
+        elif i["status"] == "scheduled" and quando and quando > sync.agora():
+            if proximo is None or quando < proximo[0]:
+                proximo = (quando, i["titulo"])
+    for r in REDES:
+        tot[r]["eng"] = round(sum(eng[r]) / len(eng[r]), 2) if eng[r] else None
+        tot[r]["media"] = round(sum(media[r]) / len(media[r]), 1) if media[r] else None
+    geral = {k: sum(tot[r].get(k, 0) for r in REDES) for k in SOMA}
+    todos_eng = [x for r in REDES for x in eng[r]]
+    geral["eng"] = round(sum(todos_eng) / len(todos_eng), 2) if todos_eng else None
+    lista = sorted(videos.values(), key=lambda v: v["quando"] or sync.agora())
+    for n, v in enumerate(lista, 1):
+        v["n"] = n
+        v["publicado"] = any(x["status"] == "sent" for x in v["redes"].values())
+    return {"videos": lista, "tot": tot, "geral": geral, "cont": cont, "total": len(posts),
+            "proximo": proximo, "atualizado": salvo.get("atualizado"), "erro": salvo.get("erro")}
+
+
+def dados_vendas(projs, dias=30):
+    vendas = store.get("vendas", {}) or {}
+    inicio = (sync.agora() - timedelta(days=dias - 1)).astimezone(TZ).date()
+    por_dia = {(inicio + timedelta(days=i)).isoformat(): defaultdict(int) for i in range(dias)}
+    res = {p: {"qtd": 0, "bruto": 0, "liquido": 0, "estornos": 0} for p in list(projs) + [None]}
+    lista = []
+    for oid, v in vendas.items():
+        p = v.get("proj")
+        if p not in res:
+            continue
+        d = sync.iso(v.get("data"))
+        ok = v.get("status") in sync.VENDIDO
+        if ok:
+            res[p]["qtd"] += 1
+            res[p]["bruto"] += v.get("bruto") or 0
+            res[p]["liquido"] += v.get("liquido") or 0
+            if d:
+                dia = d.astimezone(TZ).date().isoformat()
+                if dia in por_dia:
+                    por_dia[dia][p or "sem"] += 1
+        elif v.get("status") in sync.ESTORNO:
+            res[p]["estornos"] += 1
+        lista.append({**v, "id": oid, "quando": d})
+    lista.sort(key=lambda v: v["quando"] or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
+    serie = [{"dia": k, **{p: c.get(p, 0) for p in list(projs) + ["sem"]}} for k, c in por_dia.items()]
+    return {"res": res, "lista": lista, "serie": serie}
+
+
+def dados_evolucao(projs):
+    """Ganho por dia (views, curtidas, comentarios) de cada perfil e rede, a partir do historico
+    acumulado (Buffer + YouTube ao vivo). O 1o dia registrado so serve de base."""
+    hist = store.get("historico", {}) or {}
+    todos = sorted({d for p in projs for d in (hist.get(p) or {})})
+    if len(todos) < 2:
+        return {"dias": [], "g": {}}
+    ini, fim = date.fromisoformat(todos[0]), date.fromisoformat(todos[-1])
+    dias = [(ini + timedelta(days=i)).isoformat() for i in range((fim - ini).days + 1)][1:]
+    g_ = {}
+    for p in projs:
+        hp = hist.get(p) or {}
+        ant = None
+        serie = {r: {k: [] for k in ("views", "curtidas", "comentarios")} for r in REDES}
+        base = hp.get(todos[0])
+        ant = base
+        for d in dias:
+            atual = hp.get(d)
+            for r in REDES:
+                for k in serie[r]:
+                    if atual and ant:
+                        v = (atual.get(r) or {}).get(k, 0) - (ant.get(r) or {}).get(k, 0)
+                    else:
+                        v = 0
+                    serie[r][k].append(max(0, v))
+            if atual:
+                ant = atual
+        g_[p] = serie
+    return {"dias": dias, "g": g_}
+
+
+def eventos_de(projs, limite=30):
+    adm = g.u["papel"] == "admin"
+    ev = [e for e in reversed(store.get("eventos", []) or []) if e.get("proj") in projs or (adm and not e.get("proj"))]
+    return ev[:limite]
+
+
+def insight(p):
+    return store.get(f"insights:{p}")
+
+
+# ------------------------------------------------------------------ paginas
+@app.route("/entrar", methods=["GET", "POST"])
+def entrar():
+    if g.u:
+        return redirect(url_for("inicio"))
+    if request.method == "POST":
+        ip = request.headers.get("x-forwarded-for", request.remote_addr or "").split(",")[0].strip()
+        chave = f"falhas:{hashlib.sha256(ip.encode()).hexdigest()[:16]}"
+        falhas = [t for t in (store.get(chave, []) or []) if time.time() - t < 600]
+        if len(falhas) >= 6:
+            flash("Muitas tentativas. Espere 10 minutos.")
+            return render_template("entrar.html"), 429
+        u = contas.autenticar(request.form.get("usuario"), request.form.get("senha"))
+        if u:
+            store.put(chave, [])
+            session.clear()
+            session["u"] = request.form["usuario"].strip().lower()
+            session.permanent = True
+            prox = request.args.get("proximo", "")
+            return redirect(prox if prox.startswith("/") and not prox.startswith("//") else url_for("inicio"))
+        store.put(chave, falhas + [time.time()])
+        flash("Usuário ou senha incorretos.")
+    return render_template("entrar.html")
+
+
+@app.route("/sair", methods=["POST"])
+def sair():
+    session.clear()
+    return redirect(url_for("entrar"))
+
+
+@app.route("/")
+@login_req
+def inicio():
+    meus = contas.visiveis(g.u)
+    if len(meus) == 1:
+        return redirect(url_for("projeto", p=meus[0]))
+    dp = {p: dados_projeto(p) for p in meus}
+    vd = dados_vendas(meus)
+    total = {"views": sum(d["geral"]["views"] for d in dp.values()),
+             "posts": sum(d["cont"].get("sent", 0) for d in dp.values()),
+             "vendas": sum(r["qtd"] for r in vd["res"].values()),
+             "bruto": sum(r["bruto"] for r in vd["res"].values()),
+             "cupom": sum(r["qtd"] for k, r in vd["res"].items() if k)}
+    graf = {
+        "views": [{"label": PROJETOS[p]["nome"], "value": dp[p]["geral"]["views"], "color": PROJETOS[p]["cor"]} for p in meus],
+        "vendas": [{"label": f"{PROJETOS[p]['nome']} · {PROJETOS[p]['cupom']}", "value": vd["res"][p]["qtd"],
+                    "color": PROJETOS[p]["cor"], "extra": brl(vd["res"][p]["bruto"])} for p in meus],
+        "serie": vd["serie"],
+        "series": [{"key": p, "label": PROJETOS[p]["nome"], "color": PROJETOS[p]["cor"]} for p in meus]
+                  + ([{"key": "sem", "label": "Sem cupom", "color": "#7d84a8"}] if g.u["papel"] == "admin" else []),
+        "evo": dados_evolucao(meus),
+        "evoSeries": [{"key": p, "label": PROJETOS[p]["nome"], "color": PROJETOS[p]["cor"]} for p in meus],
+    }
+    return render_template("inicio.html", dp=dp, vd=vd, total=total, graf=graf, eventos=eventos_de(meus, 12),
+                           atualizado=store.get("sync_em"))
+
+
+@app.route("/p/<p>")
+@login_req
+def projeto(p):
+    checar(p)
+    d = dados_projeto(p)
+    vd = dados_vendas([p])
+    graf = {
+        "videos": [{"label": f"#{v['n']} {v['titulo']}",
+                    "parts": {r: (v["redes"][r]["m"].get("views") or 0) if r in v["redes"] and v["redes"][r]["status"] == "sent" else 0 for r in REDES}}
+                   for v in sorted((x for x in d["videos"] if x["publicado"]), key=lambda x: -x["views"])],
+        "redes": [{"key": r, "label": REDE_NOME[r], "color": REDE_COR[r]} for r in REDES],
+        "porRede": {k: [{"label": REDE_NOME[r], "value": d["tot"][r].get(k) or 0, "color": REDE_COR[r]} for r in REDES]
+                    for k in ("views", "curtidas", "compart", "comentarios")},
+        "serie": vd["serie"],
+        "series": [{"key": p, "label": f"Vendas {PROJETOS[p]['cupom']}", "color": PROJETOS[p]["cor"]}],
+        "evo": dados_evolucao([p]),
+    }
+    return render_template("projeto.html", p=p, d=d, vd=vd, graf=graf, ins=insight(p),
+                           eventos=eventos_de([p], 10), atualizado=store.get("sync_em"))
+
+
+@app.route("/vendas")
+@login_req
+def vendas():
+    meus = contas.visiveis(g.u)
+    vd = dados_vendas(meus, dias=30)
+    lista = [v for v in vd["lista"] if v.get("proj") in meus or (g.u["papel"] == "admin" and not v.get("proj"))]
+    return render_template("vendas.html", vd=vd, lista=lista[:300], meus=meus)
+
+
+@app.route("/avisos")
+@login_req
+def avisos():
+    return render_template("avisos.html", eventos=eventos_de(contas.visiveis(g.u), 200))
+
+
+@app.route("/conta", methods=["GET", "POST"])
+@login_req
+def conta():
+    if request.method == "POST":
+        f = request.form
+        if not contas.autenticar(g.uid, f.get("atual")):
+            flash("Senha atual incorreta.")
+        elif f.get("nova") != f.get("nova2"):
+            flash("As senhas novas não conferem.")
+        else:
+            flash(contas.atualizar(g.uid, senha=f.get("nova")) or "Senha alterada.")
+        return redirect(url_for("conta"))
+    return render_template("conta.html")
+
+
+@app.route("/contas", methods=["GET", "POST"])
+@admin_req
+def gerenciar():
+    if request.method == "POST":
+        f = request.form
+        acao, alvo = f.get("acao"), (f.get("usuario") or "").strip().lower()
+        projs = f.getlist("projetos")
+        if acao == "criar":
+            flash(contas.criar(alvo, f.get("nome"), f.get("senha"), f.get("papel", "gestor"), projs) or f"Conta {alvo} criada.")
+        elif acao == "salvar":
+            flash(contas.atualizar(alvo, senha=f.get("senha") or None, nome=f.get("nome") or alvo,
+                                   papel=f.get("papel", "gestor"), projetos=projs) or f"Conta {alvo} salva.")
+        elif acao == "excluir":
+            flash("Você não pode excluir a própria conta." if alvo == g.uid else (contas.excluir(alvo) or f"Conta {alvo} excluída."))
+        return redirect(url_for("gerenciar"))
+    return render_template("contas.html", lista=sorted(contas.todas().items(), key=lambda x: (x[1]["papel"] != "admin", x[0])))
+
+
+@app.route("/integracoes", methods=["GET", "POST"])
+@admin_req
+def integracoes():
+    if request.method == "POST":
+        acao = request.form.get("acao")
+        try:
+            if acao == "webhook":
+                url = request.url_root.replace("http://", "https://") + "api/kiwify/webhook"
+                _, como = fontes.kiwify_conectar_webhook(url, env("KIWIFY_WEBHOOK_TOKEN"))
+                flash(f"Webhook da Kiwify {como}: as vendas agora chegam na hora.")
+            elif acao == "sync":
+                n = sync.atualizar_tudo(forcar=True)
+                flash(f"Atualizado. {n} aviso(s) novo(s).")
+            elif acao in ("ig_salvar", "ig_remover"):
+                p = request.form.get("p")
+                if p not in PROJETOS:
+                    abort(400)
+                ig = store.get("ig_vivo", {}) or {}
+                ig.setdefault("contas", {})
+                if acao == "ig_remover":
+                    ig["contas"].pop(p, None)
+                    store.put("ig_vivo", ig)
+                    flash(f"Instagram desconectado de {PROJETOS[p]['nome']}.")
+                else:
+                    token = (request.form.get("token") or "").strip()
+                    if not token:
+                        raise ValueError("cole o token antes de salvar.")
+                    eu = fontes.ig_conta(token)
+                    usuario = eu.get("username") or eu.get("user_id")
+                    outro = next((PROJETOS[q]["nome"] for q, c in ig["contas"].items()
+                                  if q != p and c.get("user") == usuario), None)
+                    ig["contas"][p] = {"token": token, "user": usuario, "intervalo": sync.IG_INICIAL,
+                                       "conectado_em": sync.agora().isoformat(), "token_em": sync.agora().isoformat()}
+                    store.put("ig_vivo", ig)
+                    sync.atualizar_instagram(forcar=True)
+                    flash(f"Instagram @{usuario} conectado a {PROJETOS[p]['nome']}."
+                          + (f" Atenção: essa conta também está ligada a {outro}." if outro else ""))
+        except Exception as e:
+            flash(f"Erro: {e}")
+        return redirect(url_for("integracoes"))
+    status = {"redis": store.USANDO_REDIS, "kiwify": fontes.kiwify_ok(), "webhook_token": bool(env("KIWIFY_WEBHOOK_TOKEN")),
+              "vapid": bool(env("VAPID_PRIVATE_KEY")), "cron": bool(env("CRON_SECRET")), "sync_token": bool(env("SYNC_TOKEN")),
+              "buffer": {p: bool(env(PROJETOS[p]["buffer_env"])) for p in PROJETOS},
+              "youtube": bool(env("YOUTUBE_API_KEY")), "yt": store.get("yt_vivo", {}) or {},
+              "ig": {p: {k: v for k, v in c.items() if k != "token"}
+                     for p, c in ((store.get("ig_vivo", {}) or {}).get("contas") or {}).items()}}
+    erros = {p: (store.get(f"posts:{p}", {}) or {}).get("erro") for p in PROJETOS}
+    return render_template("integracoes.html", st=status, erros=erros, kst=store.get("kiwify_status", {}) or {},
+                           diag=store.get("kiwify_diag", {}) or {}, sync_em=store.get("sync_em"),
+                           now_iso=sync.agora().isoformat(), base=request.url_root.replace("http://", "https://"))
+
+
+@app.errorhandler(403)
+@app.errorhandler(404)
+def erro(e):
+    return render_template("erro.html", e=e), e.code
+
+
+# ------------------------------------------------------------------ API
+@app.route("/api/atualizar", methods=["POST"])
+@login_req
+def api_atualizar():
+    if request.headers.get("X-CSRF") != session.get("csrf"):
+        abort(400)
+    forcar = request.args.get("forcar") == "1"
+    p = request.args.get("p")
+    if p:
+        checar(p)
+    if forcar and not p and g.u["papel"] != "admin":
+        abort(403)
+    n, versao, intervalo = sync.ciclo(so=p if forcar else None, forcar=forcar)
+    return jsonify(mudou=forcar or versao != request.args.get("v"), versao=versao, intervalo=intervalo, avisos=n)
+
+
+@app.route("/api/eventos")
+@login_req
+def api_eventos():
+    depois = request.args.get("depois", type=int, default=0)
+    ev = eventos_de(contas.visiveis(g.u), 50)
+    return jsonify(ultimo=ev[0]["id"] if ev else 0, novos=[e for e in reversed(ev) if e["id"] > depois][-10:])
+
+
+@app.route("/api/push", methods=["POST", "DELETE"])
+@login_req
+def api_push():
+    if request.headers.get("X-CSRF") != session.get("csrf"):
+        abort(400)
+    sub = request.get_json(silent=True) or {}
+    if request.method == "DELETE":
+        push.desinscrever(g.uid, sub.get("endpoint"))
+        return jsonify(ok=True)
+    if not sub.get("endpoint", "").startswith("https://"):
+        abort(400)
+    if not store.USANDO_REDIS and os.environ.get("VERCEL"):
+        return jsonify(ok=False, erro="O banco Redis (Upstash) não está conectado ao projeto no Vercel. Conecte em Storage e faça Redeploy."), 503
+    try:
+        push.inscrever(g.uid, sub)
+    except Exception as e:
+        return jsonify(ok=False, erro=f"Falha ao salvar a inscrição: {type(e).__name__}: {str(e)[:150]}"), 500
+    n, erros = push.enviar_teste(g.uid)
+    return jsonify(ok=True, enviados=n, erros=erros, redis=store.USANDO_REDIS)
+
+
+@app.route("/api/push/teste", methods=["POST"])
+@login_req
+def api_push_teste():
+    """Espera alguns segundos (para voce fechar o app) e manda uma notificacao de teste."""
+    if request.headers.get("X-CSRF") != session.get("csrf"):
+        abort(400)
+    time.sleep(min(request.args.get("espera", 10, type=int), 20))
+    n, erros = push.enviar_teste(g.uid)
+    return jsonify(ok=bool(n), enviados=n, erros=erros)
+
+
+@app.route("/api/cron")
+def api_cron():
+    auth = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+    if not (_bate("CRON_SECRET", auth) or _bate("CRON_SECRET", request.args.get("key"))):
+        abort(401)
+    return jsonify(avisos=sync.atualizar_tudo(forcar=True))
+
+
+@app.route("/api/kiwify/webhook", methods=["POST"])
+def api_webhook():
+    corpo = request.get_data()
+    token = env("KIWIFY_WEBHOOK_TOKEN")
+    assinatura = request.args.get("signature", "")
+    esperado = hmac.new(token.encode(), corpo, hashlib.sha1).hexdigest()
+    if not token or not hmac.compare_digest(esperado, assinatura):
+        abort(401)
+    try:
+        sync.receber_webhook(json.loads(corpo or b"{}"))
+    except Exception:
+        logging.exception("webhook")
+    return jsonify(ok=True)
+
+
+@app.route("/api/insights", methods=["POST"])
+def api_insights():
+    if not _bate("SYNC_TOKEN", request.headers.get("Authorization", "").removeprefix("Bearer ").strip()):
+        abort(401)
+    j = request.get_json(silent=True) or {}
+    p = j.get("projeto")
+    if p not in PROJETOS or not j.get("markdown"):
+        abort(400)
+    store.put(f"insights:{p}", {"semana": j.get("semana"), "md": j["markdown"][:60000], "em": sync.agora().isoformat()})
+    return jsonify(ok=True)
+
+
+@app.route("/manifest.webmanifest")
+def manifest():
+    m = {"name": APP_NOME, "short_name": "Auditoria", "start_url": "/", "scope": "/", "display": "standalone",
+         "background_color": "#12162a", "theme_color": "#12162a", "lang": "pt-BR",
+         "description": "Analytics, vendas por cupom e insights dos 5 perfis da Fábrica de Reels IA.",
+         "icons": [{"src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+                   {"src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+                   {"src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}]}
+    r = app.response_class(json.dumps(m, ensure_ascii=False), mimetype="application/manifest+json")
+    return r
+
+
+@app.template_filter("md")
+def md_filter(texto):
+    from .md import md_html
+    return md_html(texto or "")

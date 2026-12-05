@@ -1,0 +1,48 @@
+{
+ "0paulojundi": {
+  "nome": "Paulo Jundi",
+  "hash": "pbkdf2:sha256:600000$MsRU6wg1VNd9oghT$20ab35bb9cdc9cc5d8b4f0d055f4bf6bde717c7d446d635a1711fcf703138886",
+  "papel": "admin",
+  "projetos": []
+ },
+ "murilo": {
+  "nome": "Murilo",
+  "hash": "pbkdf2:sha256:600000$yvQWA7aFXCpGcnQ3$621b6136f906af9c7d738d18191fda6cb7f3326dc4fc68c954c1f8f999b3104e",
+  "papel": "gestor",
+  "projetos": [
+   "aquilo"
+  ]
+ },
+ "yuri": {
+  "nome": "Yuri",
+  "hash": "pbkdf2:sha256:600000$9f5KFby8Mif0KAJX$abf2d72e78f43cd6aa38293331a9f9a6a9b78d712822bb85a32bdeef69291375",
+  "papel": "gestor",
+  "projetos": [
+   "john"
+  ]
+ },
+ "miguel": {
+  "nome": "Miguel",
+  "hash": "pbkdf2:sha256:600000$acZyACUrytnlNzX4$061c939a4f01a513c0da2831894a6eaafd2e455af7a8cf3bebf74cb962eec4b8",
+  "papel": "gestor",
+  "projetos": [
+   "diario"
+  ]
+ },
+ "joao": {
+  "nome": "João",
+  "hash": "pbkdf2:sha256:600000$k9UmiSVqxN9td0qT$1cb9214d09f7e7c2623e4a95ee9af34b8e816c86d2b6367a1dfcecf0563c2321",
+  "papel": "gestor",
+  "projetos": [
+   "chef"
+  ]
+ },
+ "kimberly": {
+  "nome": "Kimberly",
+  "hash": "pbkdf2:sha256:600000$3TBklWrxDtPCVXbl$775585c084c5fe6832a8058692bf0a0ad97a2a4f55e47a147fea1bcee5dcf981",
+  "papel": "gestor",
+  "projetos": [
+   "claude-por-dia"
+  ]
+ }
+}

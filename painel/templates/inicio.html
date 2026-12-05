@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% from "_ic.html" import ic %}
+{% from "_feed.html" import feed, sync_status %}
+{% block titulo %}Visão geral{% endblock %}
+{% block corpo %}
+<div class="topo reveal">
+  <div><div class="sobre">Visão geral</div><h1>Os 5 perfis, <span class="amarelo">num lugar só</span></h1>
+  <div class="mut peq">Views somam Instagram, TikTok e YouTube (só vídeos publicados). Vendas: últimos 30 dias na Kiwify.</div></div>
+  {{ sync_status(atualizado) }}
+</div>
+
+<div class="faixa reveal" aria-hidden="true"><div>{% for _ in range(2) %}{% for t in ['Views','Vendas','Cupons','Ganchos','Insights','Agendamento','Roteiros'] %}<span>{{ t }}</span><span>★</span>{% endfor %}{% endfor %}</div></div>
+
+<div class="grade g5">
+  <div class="card kpi amarelo-k reveal"><div class="rot">{{ ic('dinheiro') }}Faturamento (30 dias)</div><div class="val" data-count="{{ total.bruto / 100 }}" data-fmt="brl">R$ 0</div><div class="sub">{{ total.vendas }} venda(s) aprovada(s)</div>{{ ic('dinheiro', 'ico') }}</div>
+  <div class="card kpi reveal"><div class="rot">{{ ic('cupom') }}Vendas pelos cupons</div><div class="val" data-count="{{ total.cupom }}">0</div><div class="sub">COMO · SOFREDOR · DIARIO · CHEF · CLAUDE</div>{{ ic('cupom', 'ico') }}</div>
+  <div class="card kpi reveal"><div class="rot">{{ ic('olho') }}Views totais</div><div class="val" data-count="{{ total.views }}">0</div><div class="sub">nas 3 redes</div>{{ ic('olho', 'ico') }}</div>
+  <div class="card kpi reveal"><div class="rot">{{ ic('play') }}Posts publicados</div><div class="val" data-count="{{ total.posts }}">0</div><div class="sub">cada vídeo conta 1 por rede</div>{{ ic('play', 'ico') }}</div>
+  <div class="card kpi reveal"><div class="rot">{{ ic('vendas') }}Ticket médio</div><div class="val" data-count="{{ (total.bruto / total.vendas / 100) if total.vendas else 0 }}" data-fmt="brl">R$ 0</div><div class="sub">por venda aprovada</div>{{ ic('vendas', 'ico') }}</div>
+</div>
+
+<div class="grade g2 secao">
+  <div class="card reveal"><div class="cab"><h2>Vendas por cupom</h2><span class="mut peq">30 dias · qtd e faturamento</span></div><div id="g-vendas"></div></div>
+  <div class="card reveal"><div class="cab"><h2>Views por perfil</h2><span class="mut peq">soma das 3 redes</span></div><div id="g-views"></div></div>
+</div>
+
+<div class="card secao reveal"><div class="cab"><h2>Evolução diária</h2><span class="mut peq">ganho por dia em cada perfil · YouTube e Instagram ao vivo + Buffer</span></div><div id="g-evo"></div></div>
+
+<div class="card secao reveal"><div class="cab"><h2>Vendas por dia</h2><span class="mut peq">últimos 30 dias · por cupom</span></div><div id="g-dias"></div></div>
+
+<div class="cab secao reveal" style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px"><h2>Perfis</h2><span class="mut peq">toque para ver vídeos, redes e insights</span></div>
+<div class="grade g5" style="grid-template-columns:repeat(auto-fill,minmax(250px,1fr))">
+{% for p, d in dp.items() %}{% set v = vd.res[p] %}
+  <a class="card proj-card reveal" href="{{ url_for('projeto', p=p) }}">
+    <div class="topo-p"><span class="cor" style="background:{{ PROJETOS[p].cor }}"></span>
+      <div style="min-width:0"><h3 style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ PROJETOS[p].nome }}</h3><span class="cupom">{{ PROJETOS[p].cupom }}</span></div></div>
+    {% if d.erro %}<div class="selo erro" style="margin-bottom:10px"><i></i>Erro na Buffer</div>{% endif %}
+    <div class="mini">
+      <div><b>{{ num(d.geral.views) }}</b><small>views</small></div>
+      <div><b>{{ v.qtd }}</b><small>vendas</small></div>
+      <div><b>{{ d.cont.get('sent', 0) }}<span class="mut" style="font-size:12px">/{{ d.total }}</span></b><small>posts</small></div>
+    </div>
+    <div class="spark-p" data-p="{{ p }}" style="margin:12px 0 4px;height:32px"></div>
+    <div class="spark-leg">vendas acumuladas · 30 dias</div>
+    <div class="peq mut">{% if d.proximo %}Próximo: {{ local(d.proximo[0]) }}{% else %}Nenhum post agendado{% endif %}</div>
+  </a>
+{% endfor %}
+</div>
+
+<div class="grade g-21 secao">
+  <div class="card reveal"><div class="cab"><h2>Ranking dos perfis</h2><span class="mut peq">engajamento médio e faturamento</span></div>
+    <div class="tabela-wrap"><table>
+      <thead><tr><th>Perfil</th><th class="n">Views</th><th class="n">Engaj.</th><th class="n">Vendas</th><th class="n">Faturamento</th></tr></thead>
+      <tbody>{% for p, d in dp.items()|sort(attribute='1.geral.views', reverse=True) %}
+        <tr><td><span class="rede"><i style="background:{{ PROJETOS[p].cor }}"></i>{{ PROJETOS[p].nome }}</span></td>
+          <td class="n">{{ num(d.geral.views) }}</td><td class="n">{{ (num(d.geral.eng, 1) ~ '%') if d.geral.eng is not none else '–' }}</td>
+          <td class="n">{{ vd.res[p].qtd }}</td><td class="n">{{ brl(vd.res[p].bruto) }}</td></tr>{% endfor %}
+        {% if usuario.papel == 'admin' %}<tr><td><span class="rede"><i style="background:#7d84a8"></i>Sem cupom</span></td><td class="n">–</td><td class="n">–</td>
+          <td class="n">{{ vd.res[None].qtd }}</td><td class="n">{{ brl(vd.res[None].bruto) }}</td></tr>{% endif %}
+      </tbody></table></div></div>
+  <div class="card reveal"><div class="cab"><h2>Últimos avisos</h2><a class="peq" href="{{ url_for('avisos') }}">ver todos</a></div>{{ feed(eventos, 'Os avisos de vídeo publicado e de venda aparecem aqui.') }}</div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const G = {{ graf|tojson }};
+const BRLc = (v) => (v / 100).toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});
+Charts.barsH(document.getElementById('g-vendas'), G.vendas, {vazio: 'Nenhuma venda com cupom nos últimos 30 dias.'});
+Charts.barsH(document.getElementById('g-views'), G.views, {vazio: 'Ainda sem views: os números chegam ~1 dia depois de cada post.'});
+Charts.columns(document.getElementById('g-dias'), G.serie, G.series, {vazio: 'Nenhuma venda nos últimos 30 dias.'});
+Charts.evolucao(document.getElementById('g-evo'), G.evo, G.evoSeries, {vazio: 'A evolução começa a aparecer a partir do 2º dia de leitura: o app guarda um retrato por dia.'});
+document.querySelectorAll('.spark-p').forEach((el) => {
+  const s = G.series.find((x) => x.key === el.dataset.p);
+  let acc = 0;
+  Charts.spark(el, G.serie.map((d) => (acc += d[el.dataset.p] || 0)), s ? s.color : '#ffd166');
+});
+</script>
+{% endblock %}
