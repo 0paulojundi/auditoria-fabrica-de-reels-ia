@@ -23,7 +23,7 @@
 </div>
 
 <div class="grade g4 secao">
-  <div class="card kpi reveal"><div class="rot">{{ ic('olho') }}Views do dia</div><div class="val" data-count="{{ rs.tot.views.hoje }}">0</div><div class="sub">{{ num(rs.tot.curtidas.hoje) }} curtidas · ontem {{ num(rs.tot.views.ontem) }}</div>{{ ic('olho','ico') }}</div>
+  <div class="card kpi reveal"><div class="rot">{{ ic('olho') }}Views do dia</div><div class="val" data-count="{{ rs.redes.youtube.views.hoje }}">0</div><div class="sub">YouTube ao vivo · {{ num(rs.redes.youtube.curtidas.hoje) }} curtidas · ontem {{ num(rs.redes.youtube.views.ontem) }}</div>{{ ic('olho','ico') }}</div>
   <div class="card kpi reveal"><div class="rot">{{ ic('olho') }}Views na semana</div><div class="val" data-count="{{ rs.tot.views.semana }}">0</div><div class="sub">últimos 7 dias · {{ num(rs.tot.curtidas.semana) }} curtidas</div>{{ ic('olho','ico') }}</div>
   <div class="card kpi reveal"><div class="rot">{{ ic('olho') }}Views no mês</div><div class="val" data-count="{{ rs.tot.views.mes }}">0</div><div class="sub">últimos 30 dias · {{ num(rs.total_views) }} no total</div>{{ ic('olho','ico') }}</div>
   <div class="card kpi reveal"><div class="rot">{{ ic('grafico') }}Engajamento médio</div><div class="val" {% if rs.eng is not none %}data-count="{{ rs.eng }}" data-casas="1"{% endif %}>{{ '–' if rs.eng is none else '0' }}</div><div class="sub">{% for r in REDES %}{{ REDE_NOME[r] }} {{ (num(rs.redes[r].eng, 1) ~ '%') if rs.redes[r].eng is not none else '–' }}{{ ' · ' if not loop.last }}{% endfor %}</div>{{ ic('grafico','ico') }}</div>
