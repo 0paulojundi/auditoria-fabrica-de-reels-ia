@@ -18,6 +18,8 @@ HIST = ("views", "curtidas", "comentarios", "compart", "salvos")  # o que vai pa
 # Redes cujos numeros vem direto da fonte no lugar da Buffer. Instagram e TikTok ficam com a Buffer
 # (1x por dia), que traz views; para voltar a usar a API deles, acrescente "instagram"/"tiktok" aqui.
 AO_VIVO = ("youtube",)
+# Redes medidas 1x por dia pela Buffer (~3h23 da manha, Brasilia). Essa medicao fecha o DIA ANTERIOR.
+REDES_BUFFER = ("instagram", "tiktok")
 
 
 def norm(metricas):
