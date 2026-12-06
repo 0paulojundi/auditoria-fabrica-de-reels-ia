@@ -4,13 +4,14 @@
     <div class="rc-cab"><i style="background:{{ REDE_COR[r] }}"></i><h3>{{ REDE_NOME[r] }}</h3>
       <span class="mut peq">{% if r == 'youtube' %}<span class="vivo" style="display:inline-block;width:6px;height:6px;margin-right:5px;vertical-align:middle"></span>ao vivo{% else %}Buffer · 1x por dia{% endif %}</span></div>
     <div class="rc-grade">
-      <div><small>Views do dia</small><b data-count="{{ x.views.hoje }}">0</b><em>ontem {{ num(x.views.ontem) }}</em></div>
-      <div><small>Curtidas do dia</small><b data-count="{{ x.curtidas.hoje }}">0</b><em>ontem {{ num(x.curtidas.ontem) }}</em></div>
+      {% set ant = r != 'youtube' %}{% set dd = rs.dia_buffer[8:10] ~ '/' ~ rs.dia_buffer[5:7] %}
+      <div><small>{% if ant %}Views de {{ dd }} (dia anterior){% else %}Views do dia{% endif %}</small><b data-count="{{ x.views.hoje }}">0</b><em>{{ 'dia antes' if ant else 'ontem' }} {{ num(x.views.ontem) }}</em></div>
+      <div><small>{% if ant %}Curtidas de {{ dd }} (dia anterior){% else %}Curtidas do dia{% endif %}</small><b data-count="{{ x.curtidas.hoje }}">0</b><em>{{ 'dia antes' if ant else 'ontem' }} {{ num(x.curtidas.ontem) }}</em></div>
       <div><small>Views no total</small><b data-count="{{ x.total_views }}">0</b><em>{{ x.posts }} post(s) publicado(s)</em></div>
       <div><small>Curtidas no total</small><b data-count="{{ x.total_curtidas }}">0</b><em>{% if eng %}engajamento {{ (num(x.eng, 1) ~ '%') if x.eng is not none else '–' }}{% else %}desde o 1º post{% endif %}</em></div>
     </div>
   </div>{% endfor %}
 </div>
-<div class="mut peq" style="margin-top:8px">Instagram e TikTok: a Buffer mede 1x por dia (de madrugada), então o "do dia" mostra o ganho dessa medição. YouTube: sobe ao longo do dia.
+<div class="mut peq" style="margin-top:8px">Instagram e TikTok: a Buffer mede 1x por dia (~3h23) e essa medição conta como o dia anterior, então o "dia" mostra o dia fechado (ontem); o total está sempre atual. YouTube: sobe ao longo do dia.
 {% if not rs.tem_hist %} O app começou a guardar os números hoje: dia, semana e mês contam a partir da 1ª leitura.{% elif rs.desde %} Histórico desde {{ rs.desde[8:10] }}/{{ rs.desde[5:7] }}: o mês conta a partir dessa data.{% endif %}</div>
 {% endmacro %}
