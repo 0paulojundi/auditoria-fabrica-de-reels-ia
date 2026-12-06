@@ -175,7 +175,9 @@ def dados_vendas(projs, dias=30):
     vendas = store.get("vendas", {}) or {}
     inicio = (sync.agora() - timedelta(days=dias - 1)).astimezone(TZ).date()
     por_dia = {(inicio + timedelta(days=i)).isoformat(): defaultdict(int) for i in range(dias)}
-    res = {p: {"qtd": 0, "bruto": 0, "liquido": 0, "estornos": 0} for p in list(projs) + [None]}
+    res = {p: {"qtd": 0, "bruto": 0, "liquido": 0, "estornos": 0,
+               "qtd_dia": 0, "bruto_dia": 0, "qtd_sem": 0, "bruto_sem": 0} for p in list(projs) + [None]}
+    hoje_l = sync.agora().astimezone(TZ).date()
     lista = []
     for oid, v in vendas.items():
         p = v.get("proj")
@@ -191,6 +193,13 @@ def dados_vendas(projs, dias=30):
                 dia = d.astimezone(TZ).date().isoformat()
                 if dia in por_dia:
                     por_dia[dia][p or "sem"] += 1
+                idade = (hoje_l - d.astimezone(TZ).date()).days
+                if idade == 0:
+                    res[p]["qtd_dia"] += 1
+                    res[p]["bruto_dia"] += v.get("bruto") or 0
+                if 0 <= idade < 7:
+                    res[p]["qtd_sem"] += 1
+                    res[p]["bruto_sem"] += v.get("bruto") or 0
         elif v.get("status") in sync.ESTORNO:
             res[p]["estornos"] += 1
         lista.append({**v, "id": oid, "quando": d})
@@ -231,23 +240,64 @@ def dados_evolucao(projs):
 
 
 def resumo_redes(evo, dps):
-    """Por rede: views e curtidas de hoje e de ontem, da semana (7 dias) e do mes (30 dias), somando os
-    perfis, a partir do ganho diario do historico. dps = {perfil: dados_projeto}."""
-    out = {}
-    for r in REDES:
-        x = {"posts": sum(d["cont"].get("sent_" + r, 0) for d in dps.values()),
-             "total_views": sum(d["tot"][r].get("views", 0) or 0 for d in dps.values())}
-        for k in ("views", "curtidas"):
-            ganhos = [0] * len(evo["dias"])
-            for p in dps:
-                for i, v in enumerate(((evo["g"].get(p) or {}).get(r) or {}).get(k) or []):
-                    ganhos[i] += v
-            x[k] = {"hoje": ganhos[-1] if ganhos else 0, "ontem": ganhos[-2] if len(ganhos) > 1 else 0,
-                    "semana": sum(ganhos[-7:]), "mes": sum(ganhos[-30:])}
-        out[r] = x
-    tot = {k: {per: sum(out[r][k][per] for r in REDES) for per in ("hoje", "ontem", "semana", "mes")}
-           for k in ("views", "curtidas")}
-    return {"redes": out, "tot": tot, "tem_hist": bool(evo["dias"])}
+    """Views e curtidas por rede: hoje (agora - fim de ontem), ontem, semana (7 dias) e mes (30 dias),
+    somando os perfis. "Agora" vem dos numeros atuais (YouTube ao vivo, Instagram/TikTok da Buffer);
+    sem o retrato de um dia anterior, a base e o 1o retrato guardado (o app ainda esta comecando)."""
+    hist = store.get("historico", {}) or {}
+    bases = store.get("historico_base", {}) or {}
+    hoje = sync.agora().astimezone(TZ).date()
+    MET = ("views", "curtidas")
+    def _t(r, k):
+        return sum(d["tot"][r].get(k, 0) or 0 for d in dps.values())
+    out = {r: {"posts": sum(d["cont"].get("sent_" + r, 0) for d in dps.values()),
+               "total_views": _t(r, "views"), "total_curtidas": _t(r, "curtidas"),
+               # engajamento = (curtidas + comentarios + compartilhamentos) / views, somando os posts
+               "eng": round(100 * (_t(r, "curtidas") + _t(r, "comentarios") + _t(r, "compart")) / _t(r, "views"), 2)
+                      if _t(r, "views") else None,
+               **{k: {"hoje": 0, "ontem": 0, "semana": 0, "mes": 0} for k in MET}} for r in REDES}
+    desde = None
+    for p, d in dps.items():
+        hp = hist.get(p) or {}
+        antes = sorted(k for k in hp if k < hoje.isoformat())
+        bp = bases.get(p) or {}
+        primeiro = bp.get("_inicio") or (bp.get(min(bp)) if bp else None)
+
+        def foto(limite):
+            """Ultimo retrato ate o fim do dia `limite`; sem nenhum, o mais antigo que houver."""
+            k = [x for x in antes if x <= limite]
+            if k:
+                return hp[k[-1]], k[-1]
+            if primeiro is not None:
+                return primeiro, (antes[0] if antes else None)
+            return (hp[antes[0]], antes[0]) if antes else (None, None)
+
+        def val(f, r, k):
+            return ((f or {}).get(r) or {}).get(k, 0) or 0
+
+        ontem_f, _ = foto((hoje - timedelta(days=1)).isoformat())
+        # ontem = fim de ontem - fim de anteontem (ou, sem anteontem, - 1o retrato de ontem)
+        ante_f = hp[antes[-2]] if len(antes) > 1 else ((bases.get(p) or {}).get(antes[-1]) if antes else None)
+        sem_f, _ = foto((hoje - timedelta(days=7)).isoformat())
+        mes_f, dia_mes = foto((hoje - timedelta(days=30)).isoformat())
+        if not antes:
+            desde = "hoje"
+        elif dia_mes and dia_mes > (hoje - timedelta(days=30)).isoformat():
+            desde = desde or dia_mes
+        for r in REDES:
+            for k in MET:
+                agora_ = d["tot"][r].get(k, 0) or 0
+                x = out[r][k]
+                if ontem_f is not None:
+                    x["hoje"] += max(0, agora_ - val(ontem_f, r, k))
+                    x["semana"] += max(0, agora_ - val(sem_f, r, k))
+                    x["mes"] += max(0, agora_ - val(mes_f, r, k))
+                if antes and ante_f is not None:
+                    x["ontem"] += max(0, val(hp[antes[-1]], r, k) - val(ante_f, r, k))
+    tot = {k: {per: sum(out[r][k][per] for r in REDES) for per in ("hoje", "ontem", "semana", "mes")} for k in MET}
+    tv = sum(out[r]["total_views"] for r in REDES)
+    eng = round(100 * sum(_t(r, k) for r in REDES for k in ("curtidas", "comentarios", "compart")) / tv, 2) if tv else None
+    return {"redes": out, "tot": tot, "total_views": tv, "total_curtidas": sum(out[r]["total_curtidas"] for r in REDES),
+            "eng": eng, "tem_hist": desde != "hoje", "desde": desde}
 
 
 def eventos_de(projs, limite=30):
@@ -303,7 +353,12 @@ def inicio():
              "posts": sum(d["cont"].get("sent", 0) for d in dp.values()),
              "vendas": sum(r["qtd"] for r in vd["res"].values()),
              "bruto": sum(r["bruto"] for r in vd["res"].values()),
-             "cupom": sum(r["qtd"] for k, r in vd["res"].items() if k)}
+             "cupom": sum(r["qtd"] for k, r in vd["res"].items() if k),
+             "sem_cupom": vd["res"][None]["qtd"] if g.u["papel"] == "admin" else 0,
+             "bruto_dia": sum(r["bruto_dia"] for r in vd["res"].values()),
+             "bruto_sem": sum(r["bruto_sem"] for r in vd["res"].values()),
+             "qtd_dia": sum(r["qtd_dia"] for r in vd["res"].values()),
+             "qtd_sem": sum(r["qtd_sem"] for r in vd["res"].values())}
     graf = {
         "views": [{"label": PROJETOS[p]["nome"], "value": dp[p]["geral"]["views"], "color": PROJETOS[p]["cor"]} for p in meus],
         "vendas": [{"label": f"{PROJETOS[p]['nome']} · {PROJETOS[p]['cupom']}", "value": vd["res"][p]["qtd"],
