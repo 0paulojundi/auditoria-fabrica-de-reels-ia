@@ -484,6 +484,30 @@ def tt_dados():
 
 
 # ------------------------------------------------------------------ historico diario
+def _inicio_por_publicacao(ini, itens, primeiro_dia):
+    """Divide o 1o retrato por dia de publicacao dos posts. Um video postado hoje valia 0 ontem, entao
+    a base de "ontem/semana/mes" so inclui os posts que ja existiam nessa data. Quando o retrato ja
+    existia (sem esta divisao), reparte o total da rede entre os posts publicados ate o 1o dia,
+    proporcionalmente as views de hoje."""
+    pd = {}
+    for r in REDES:
+        cand = [(d, m) for rr, d, m in itens if rr == r and d <= primeiro_dia]
+        for k in HIST:
+            alvo = (ini.get(r) or {}).get(k, 0) or 0
+            if not alvo:
+                continue
+            if not cand:
+                pd.setdefault(primeiro_dia, {}).setdefault(r, {})[k] = alvo
+                continue
+            pesos = [(m.get(k) if isinstance(m.get(k), (int, float)) else 0) for _, m in cand]
+            soma = sum(pesos)
+            for (d, _), w in zip(cand, pesos):
+                parte = alvo * (w / soma if soma else 1 / len(cand))
+                pd.setdefault(d, {}).setdefault(r, {})
+                pd[d][r][k] = pd[d][r].get(k, 0) + parte
+    return pd
+
+
 def _historico(yt_dados, ig=None, tt=None):
     """Total acumulado por perfil e rede, 1 linha por dia (o ultimo valor do dia fica).
     Mistura Buffer (Instagram/TikTok, 1x por dia) com YouTube ao vivo. Guarda 2 anos."""
@@ -497,6 +521,7 @@ def _historico(yt_dados, ig=None, tt=None):
         if not posts:
             continue
         tot = {r: {k: 0 for k in HIST} for r in REDES}
+        itens = []   # (rede, dia de publicacao, metricas) de cada post
         for p in posts.values():
             if p.get("status") != "sent" or p.get("rede") not in tot:
                 continue
@@ -504,13 +529,22 @@ def _historico(yt_dados, ig=None, tt=None):
             for k in HIST:
                 if isinstance(m.get(k), (int, float)):
                     tot[p["rede"]][k] += m[k]
+            try:
+                quando = iso(p.get("sentAt") or p.get("dueAt"))
+                d_pub = quando.astimezone(TZ).date().isoformat() if quando else dia
+            except (ValueError, TypeError):
+                d_pub = dia
+            itens.append((p["rede"], d_pub, m))
         hp = hist.setdefault(proj, {})
         bp = base.setdefault(proj, {})
         if dia not in bp:   # 1o retrato do dia: base para "hoje" enquanto nao existe o dia anterior
             bp[dia] = tot
             bp.setdefault("_inicio", tot)   # 1o retrato de todos: base da semana/mes ate existir historico
-            for velho in sorted(k for k in bp if k != "_inicio")[:-3]:
+            for velho in sorted(k for k in bp if not k.startswith("_"))[:-3]:
                 del bp[velho]
+            base_mudou = True
+        if "_inicio" in bp and "_inicio_pd" not in bp:
+            bp["_inicio_pd"] = _inicio_por_publicacao(bp["_inicio"], itens, min(hp) if hp else dia)
             base_mudou = True
         # YouTube grava no dia do calendario; Instagram/TikTok no dia da Buffer (a medicao das 3h23
         # fecha o dia anterior). Dia novo nasce como copia do retrato completo.
