@@ -260,64 +260,66 @@ def resumo_redes(evo, dps):
         hp = hist.get(p) or {}
         antes = sorted(k for k in hp if k < hoje.isoformat())
         bp = bases.get(p) or {}
-        primeiro = bp.get("_inicio") or (bp.get(min(bp)) if bp else None)
+        primeiro = bp.get("_inicio") or (bp.get(min(k for k in bp if not k.startswith("_"))) if any(not k.startswith("_") for k in bp) else None)
+        pd = bp.get("_inicio_pd")
 
-        def foto(limite):
-            """Ultimo retrato ate o fim do dia `limite`; sem nenhum, o mais antigo que houver."""
-            k = [x for x in antes if x <= limite]
-            if k:
-                return hp[k[-1]], k[-1]
-            if primeiro is not None:
-                return primeiro, (antes[0] if antes else None)
-            return (hp[antes[0]], antes[0]) if antes else (None, None)
+        def base_ate(lim):
+            """Sem retrato guardado ate o fim do dia `lim`: o 1o retrato so com os posts que ja existiam
+            nessa data (um video postado depois valia 0)."""
+            if pd is None:
+                return primeiro
+            s_ = {}
+            for d_pub, redes_ in pd.items():
+                if d_pub <= lim:
+                    for rr, kv in redes_.items():
+                        for kk, vv in kv.items():
+                            s_.setdefault(rr, {})[kk] = s_.get(rr, {}).get(kk, 0) + vv
+            return s_
+
+        ks = sorted(hp)
+
+        def fim(ref, n):
+            """Retrato do fim do dia (ref - n dias); sem ele, a base de antes do app guardar historico."""
+            lim = (ref - timedelta(days=n)).isoformat()
+            k = [x for x in ks if x <= lim]
+            return hp[k[-1]] if k else base_ate(lim)
 
         def val(f, r, k):
             return ((f or {}).get(r) or {}).get(k, 0) or 0
 
-        ontem_f, _ = foto((hoje - timedelta(days=1)).isoformat())
-        # ontem = fim de ontem - fim de anteontem (ou, sem anteontem, - 1o retrato de ontem)
-        ante_f = hp[antes[-2]] if len(antes) > 1 else ((bases.get(p) or {}).get(antes[-1]) if antes else None)
-        sem_f, _ = foto((hoje - timedelta(days=7)).isoformat())
-        mes_f, dia_mes = foto((hoje - timedelta(days=30)).isoformat())
         if not antes:
             desde = "hoje"
-        elif dia_mes and dia_mes > (hoje - timedelta(days=30)).isoformat():
-            desde = desde or dia_mes
-        # Instagram/TikTok: a medicao da Buffer (~3h23) fecha o dia ANTERIOR. O "dia" mostrado e o ultimo
-        # dia fechado (dia da Buffer - 1), o "ontem" o dia antes dele; o total vem a parte, sempre atual.
-        ks = sorted(hp)
-        kb = sync.dia_buffer()
-
-        def fim(n):
-            """Retrato do fim do dia (dia da Buffer - n); sem ele, o 1o retrato que o app guardou."""
-            lim = (kb - timedelta(days=n)).isoformat()
-            k = [x for x in ks if x <= lim]
-            return hp[k[-1]] if k else primeiro
-
+        elif antes[0] > (hoje - timedelta(days=30)).isoformat():
+            desde = desde or antes[0]
+        kb = sync.dia_buffer()   # Instagram/TikTok: a medicao da Buffer (~3h23) fecha o dia ANTERIOR
         for r in REDES:
             for k in MET:
                 agora_ = d["tot"][r].get(k, 0) or 0
                 x = out[r][k]
-                if r in REDES_BUFFER:
-                    if ks:
-                        f1, f2, f3 = fim(1), fim(2), fim(3)
-                        x["hoje"] += max(0, val(f1, r, k) - val(f2, r, k))
-                        x["ontem"] += max(0, val(f2, r, k) - val(f3, r, k))
-                        x["semana"] += max(0, val(f1, r, k) - val(fim(8), r, k))
-                        x["mes"] += max(0, val(f1, r, k) - val(fim(31), r, k))
+                if not ks:
                     continue
-                if ontem_f is not None:
-                    x["hoje"] += max(0, agora_ - val(ontem_f, r, k))
-                    x["semana"] += max(0, agora_ - val(sem_f, r, k))
-                    x["mes"] += max(0, agora_ - val(mes_f, r, k))
-                if antes and ante_f is not None:
-                    x["ontem"] += max(0, val(hp[antes[-1]], r, k) - val(ante_f, r, k))
+                if r in REDES_BUFFER:
+                    # "dia" = ultimo dia fechado (dia da Buffer - 1), "ontem" = o dia antes; total a parte
+                    f1 = fim(kb, 1)
+                    x["hoje"] += max(0, val(f1, r, k) - val(fim(kb, 2), r, k))
+                    x["ontem"] += max(0, val(fim(kb, 2), r, k) - val(fim(kb, 3), r, k))
+                    x["semana"] += max(0, val(f1, r, k) - val(fim(kb, 8), r, k))
+                    x["mes"] += max(0, val(f1, r, k) - val(fim(kb, 31), r, k))
+                else:
+                    # YouTube ao vivo: hoje = agora - fim de ontem; ontem = fim de ontem - fim de anteontem
+                    f1 = fim(hoje, 1)
+                    x["hoje"] += max(0, agora_ - val(f1, r, k))
+                    x["ontem"] += max(0, val(f1, r, k) - val(fim(hoje, 2), r, k))
+                    x["semana"] += max(0, agora_ - val(fim(hoje, 7), r, k))
+                    x["mes"] += max(0, agora_ - val(fim(hoje, 30), r, k))
     tot = {k: {per: sum(out[r][k][per] for r in REDES) for per in ("hoje", "ontem", "semana", "mes")} for k in MET}
     tv = sum(out[r]["total_views"] for r in REDES)
     eng = round(100 * sum(_t(r, k) for r in REDES for k in ("curtidas", "comentarios", "compart")) / tv, 2) if tv else None
     return {"redes": out, "tot": tot, "total_views": tv, "total_curtidas": sum(out[r]["total_curtidas"] for r in REDES),
             "eng": eng, "tem_hist": desde != "hoje", "desde": desde,
-            "dia_buffer": (sync.dia_buffer() - timedelta(days=1)).isoformat()}
+            "dia_buffer": (sync.dia_buffer() - timedelta(days=1)).isoformat(),
+            "dia_buffer2": (sync.dia_buffer() - timedelta(days=2)).isoformat(),
+            "ontem": (hoje - timedelta(days=1)).isoformat()}
 
 
 def eventos_de(projs, limite=30):
