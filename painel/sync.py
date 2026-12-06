@@ -475,8 +475,9 @@ def _historico(yt_dados, ig=None, tt=None):
     """Total acumulado por perfil e rede, 1 linha por dia (o ultimo valor do dia fica).
     Mistura Buffer (Instagram/TikTok, 1x por dia) com YouTube ao vivo. Guarda 2 anos."""
     hist = store.get("historico", {}) or {}
+    base = store.get("historico_base", {}) or {}
     dia = agora().astimezone(TZ).date().isoformat()
-    mudou = False
+    mudou = base_mudou = False
     for proj in PROJETOS:
         posts = (store.get(f"posts:{proj}", {}) or {}).get("posts", {})
         if not posts:
@@ -490,6 +491,13 @@ def _historico(yt_dados, ig=None, tt=None):
                 if isinstance(m.get(k), (int, float)):
                     tot[p["rede"]][k] += m[k]
         hp = hist.setdefault(proj, {})
+        bp = base.setdefault(proj, {})
+        if dia not in bp:   # 1o retrato do dia: base para "hoje" enquanto nao existe o dia anterior
+            bp[dia] = tot
+            bp.setdefault("_inicio", tot)   # 1o retrato de todos: base da semana/mes ate existir historico
+            for velho in sorted(k for k in bp if k != "_inicio")[:-3]:
+                del bp[velho]
+            base_mudou = True
         if hp.get(dia) != tot:
             hp[dia] = tot
             for velho in sorted(hp)[:-730]:
@@ -497,6 +505,8 @@ def _historico(yt_dados, ig=None, tt=None):
             mudou = True
     if mudou:
         store.put("historico", hist)
+    if base_mudou:
+        store.put("historico_base", base)
 
 
 # ------------------------------------------------------------------ tudo
@@ -521,9 +531,11 @@ def ciclo(so=None, forcar=False):
             if ids != vivo.get("ids"):
                 vivo["ids"] = ids
                 ids_mudaram = True
-            _historico(vivo.get("dados"), ig_dados(), tt_dados())
+            leu_buffer = True
         finally:
             store.soltar("sync")
+    else:
+        leu_buffer = False
     try:
         leu, _ = atualizar_youtube(vivo, forcar)
     except Exception:
@@ -531,6 +543,11 @@ def ciclo(so=None, forcar=False):
         leu = False
     if ids_mudaram and not leu:
         store.put("yt_vivo", vivo)
+    if leu_buffer:   # retrato do dia depois de ler Buffer e YouTube, para nao gravar o YouTube zerado
+        try:
+            _historico(vivo.get("dados"), ig_dados(), tt_dados())
+        except Exception:
+            log.exception("historico falhou")
     iv_ig = iv_tt = None
     try:
         if "instagram" in AO_VIVO:   # Instagram e TikTok vem da Buffer; a leitura direta so roda se ligada
