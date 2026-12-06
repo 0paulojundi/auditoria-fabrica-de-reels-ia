@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 
 from . import fontes, push, store
 from .config import PROJETOS, REDE_NOME, REDES, TZ, env
-from .metricas import AO_VIVO, HIST, do_post
+from .metricas import AO_VIVO, HIST, REDES_BUFFER, do_post
 
 log = logging.getLogger("auditoria")
 FINAIS = {"sent", "error"}
@@ -16,6 +16,19 @@ ESTORNO = {"refunded", "chargedback", "pending_refund", "refund_requested"}
 
 def agora():
     return datetime.now(timezone.utc)
+
+
+# A Buffer mede Instagram/TikTok ~3h23 (Brasilia) e essa medicao conta como o dia ANTERIOR.
+# Ate esta hora (padrao 4h) o "dia" dessas redes ainda e o de ontem.
+try:
+    BUFFER_CORTE_H = max(0, min(12, int(env("BUFFER_CORTE_H", "4"))))
+except ValueError:
+    BUFFER_CORTE_H = 4
+
+
+def dia_buffer():
+    """Dia (data) ao qual pertence a medicao da Buffer que esta valendo agora."""
+    return (agora().astimezone(TZ) - timedelta(hours=BUFFER_CORTE_H)).date()
 
 
 def iso(s):
@@ -477,6 +490,7 @@ def _historico(yt_dados, ig=None, tt=None):
     hist = store.get("historico", {}) or {}
     base = store.get("historico_base", {}) or {}
     dia = agora().astimezone(TZ).date().isoformat()
+    dia_b = dia_buffer().isoformat()
     mudou = base_mudou = False
     for proj in PROJETOS:
         posts = (store.get(f"posts:{proj}", {}) or {}).get("posts", {})
@@ -498,11 +512,19 @@ def _historico(yt_dados, ig=None, tt=None):
             for velho in sorted(k for k in bp if k != "_inicio")[:-3]:
                 del bp[velho]
             base_mudou = True
-        if hp.get(dia) != tot:
-            hp[dia] = tot
-            for velho in sorted(hp)[:-730]:
-                del hp[velho]
-            mudou = True
+        # YouTube grava no dia do calendario; Instagram/TikTok no dia da Buffer (a medicao das 3h23
+        # fecha o dia anterior). Dia novo nasce como copia do retrato completo.
+        for k_ in {dia, dia_b}:
+            if k_ not in hp:
+                hp[k_] = {r: dict(v) for r, v in tot.items()}
+                mudou = True
+        for r in REDES:
+            k_ = dia_b if r in REDES_BUFFER else dia
+            if hp[k_].get(r) != tot[r]:
+                hp[k_][r] = dict(tot[r])
+                mudou = True
+        for velho in sorted(hp)[:-730]:
+            del hp[velho]
     if mudou:
         store.put("historico", hist)
     if base_mudou:
