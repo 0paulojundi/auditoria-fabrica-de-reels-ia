@@ -53,6 +53,9 @@
       <div><b>{{ v.qtd }}</b><small>vendas</small></div>
       <div><b>{{ d.cont.get('sent', 0) }}<span class="mut" style="font-size:12px">/{{ d.total }}</span></b><small>posts</small></div>
     </div>
+    <div class="mini" style="margin-top:10px">{% for r in REDES %}
+      <div><b>{{ num(d.tot[r].get('views', 0)) }}</b><small>{{ REDE_NOME[r] }}</small><small class="mut" style="display:block;font-size:11px">{{ num(d.tot[r].get('curtidas', 0)) }} curtidas</small></div>{% endfor %}
+    </div>
     <div class="spark-p" data-p="{{ p }}" style="margin:12px 0 4px;height:32px"></div>
     <div class="spark-leg">vendas acumuladas · 30 dias</div>
     <div class="peq mut">{% if d.proximo %}Próximo: {{ local(d.proximo[0]) }}{% else %}Nenhum post agendado{% endif %}</div>
