@@ -12,15 +12,24 @@
 
 <div class="faixa reveal" aria-hidden="true"><div>{% for _ in range(2) %}{% for t in ['Views','Vendas','Cupons','Ganchos','Insights','Agendamento','Roteiros'] %}<span>{{ t }}</span><span>★</span>{% endfor %}{% endfor %}</div></div>
 
+<div class="cab reveal" style="margin-bottom:12px"><h2>Vendas</h2><span class="mut peq">Kiwify · todos os perfis</span></div>
 <div class="grade g5">
-  <div class="card kpi amarelo-k reveal"><div class="rot">{{ ic('dinheiro') }}Faturamento (30 dias)</div><div class="val" data-count="{{ total.bruto / 100 }}" data-fmt="brl">R$ 0</div><div class="sub">{{ total.vendas }} venda(s) aprovada(s)</div>{{ ic('dinheiro', 'ico') }}</div>
+  <div class="card kpi amarelo-k reveal"><div class="rot">{{ ic('dinheiro') }}Faturamento hoje</div><div class="val" data-count="{{ total.bruto_dia / 100 }}" data-fmt="brl">R$ 0</div><div class="sub">{{ total.qtd_dia }} venda(s)</div>{{ ic('dinheiro', 'ico') }}</div>
+  <div class="card kpi reveal"><div class="rot">{{ ic('dinheiro') }}Faturamento na semana</div><div class="val" data-count="{{ total.bruto_sem / 100 }}" data-fmt="brl">R$ 0</div><div class="sub">últimos 7 dias · {{ total.qtd_sem }} venda(s)</div>{{ ic('dinheiro', 'ico') }}</div>
+  <div class="card kpi reveal"><div class="rot">{{ ic('dinheiro') }}Faturamento no mês</div><div class="val" data-count="{{ total.bruto / 100 }}" data-fmt="brl">R$ 0</div><div class="sub">últimos 30 dias · {{ total.vendas }} venda(s)</div>{{ ic('dinheiro', 'ico') }}</div>
   <div class="card kpi reveal"><div class="rot">{{ ic('cupom') }}Vendas pelos cupons</div><div class="val" data-count="{{ total.cupom }}">0</div><div class="sub">COMO · SOFREDOR · DIARIO · CHEF · CLAUDE</div>{{ ic('cupom', 'ico') }}</div>
+  <div class="card kpi reveal"><div class="rot">{{ ic('vendas') }}Vendas sem cupom</div><div class="val" data-count="{{ total.sem_cupom }}">0</div><div class="sub">site, anúncio ou direto · 30 dias</div>{{ ic('vendas', 'ico') }}</div>
+</div>
+
+<div class="cab secao reveal" style="margin-bottom:12px"><h2>Views</h2><span class="mut peq">Instagram, TikTok e YouTube juntos</span></div>
+<div class="grade g4">
+  <div class="card kpi reveal"><div class="rot">{{ ic('olho') }}Views do dia</div><div class="val" data-count="{{ rs.tot.views.hoje }}">0</div><div class="sub">{{ num(rs.tot.curtidas.hoje) }} curtidas · ontem {{ num(rs.tot.views.ontem) }}</div>{{ ic('olho', 'ico') }}</div>
   <div class="card kpi reveal"><div class="rot">{{ ic('olho') }}Views na semana</div><div class="val" data-count="{{ rs.tot.views.semana }}">0</div><div class="sub">últimos 7 dias · {{ num(rs.tot.curtidas.semana) }} curtidas</div>{{ ic('olho', 'ico') }}</div>
-  <div class="card kpi reveal"><div class="rot">{{ ic('olho') }}Views no mês</div><div class="val" data-count="{{ rs.tot.views.mes }}">0</div><div class="sub">últimos 30 dias · {{ num(rs.tot.curtidas.mes) }} curtidas</div>{{ ic('olho', 'ico') }}</div>
+  <div class="card kpi reveal"><div class="rot">{{ ic('olho') }}Views no mês</div><div class="val" data-count="{{ rs.tot.views.mes }}">0</div><div class="sub">últimos 30 dias · {{ num(rs.total_views) }} no total</div>{{ ic('olho', 'ico') }}</div>
   <div class="card kpi reveal"><div class="rot">{{ ic('play') }}Posts publicados</div><div class="val" data-count="{{ total.posts }}">0</div><div class="sub">cada vídeo conta 1 por rede</div>{{ ic('play', 'ico') }}</div>
 </div>
 
-<div class="cab secao reveal" style="margin-bottom:12px"><h2>Por rede</h2><span class="mut peq">views e curtidas do dia · soma dos perfis</span></div>
+<div class="cab secao reveal" style="margin-bottom:12px"><h2>Por rede</h2><span class="mut peq">do dia e no total · soma dos perfis</span></div>
 {{ cards_redes(rs) }}
 
 <div class="card secao reveal"><div class="cab"><h2>Evolução diária</h2><span class="mut peq">uma linha por rede · ganho por dia</span></div><div id="g-evo"></div></div>
