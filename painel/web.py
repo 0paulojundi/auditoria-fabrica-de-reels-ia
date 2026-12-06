@@ -14,7 +14,7 @@ from flask import (Flask, abort, flash, g, jsonify, redirect, render_template, r
                    url_for)
 
 from . import contas, fontes, push, store, sync
-from .metricas import COLUNAS, HIST, SOMA, do_post, norm  # noqa: F401
+from .metricas import COLUNAS, HIST, REDES_BUFFER, SOMA, do_post, norm  # noqa: F401
 from .config import (APP_NOME, PROJETOS, REDE_COR, REDE_NOME, REDES, SITE_VENDAS, TZ, env)
 
 logging.basicConfig(level=logging.INFO)
@@ -283,10 +283,29 @@ def resumo_redes(evo, dps):
             desde = "hoje"
         elif dia_mes and dia_mes > (hoje - timedelta(days=30)).isoformat():
             desde = desde or dia_mes
+        # Instagram/TikTok: a medicao da Buffer (~3h23) fecha o dia ANTERIOR. O "dia" mostrado e o ultimo
+        # dia fechado (dia da Buffer - 1), o "ontem" o dia antes dele; o total vem a parte, sempre atual.
+        ks = sorted(hp)
+        kb = sync.dia_buffer()
+
+        def fim(n):
+            """Retrato do fim do dia (dia da Buffer - n); sem ele, o 1o retrato que o app guardou."""
+            lim = (kb - timedelta(days=n)).isoformat()
+            k = [x for x in ks if x <= lim]
+            return hp[k[-1]] if k else primeiro
+
         for r in REDES:
             for k in MET:
                 agora_ = d["tot"][r].get(k, 0) or 0
                 x = out[r][k]
+                if r in REDES_BUFFER:
+                    if ks:
+                        f1, f2, f3 = fim(1), fim(2), fim(3)
+                        x["hoje"] += max(0, val(f1, r, k) - val(f2, r, k))
+                        x["ontem"] += max(0, val(f2, r, k) - val(f3, r, k))
+                        x["semana"] += max(0, val(f1, r, k) - val(fim(8), r, k))
+                        x["mes"] += max(0, val(f1, r, k) - val(fim(31), r, k))
+                    continue
                 if ontem_f is not None:
                     x["hoje"] += max(0, agora_ - val(ontem_f, r, k))
                     x["semana"] += max(0, agora_ - val(sem_f, r, k))
@@ -297,7 +316,8 @@ def resumo_redes(evo, dps):
     tv = sum(out[r]["total_views"] for r in REDES)
     eng = round(100 * sum(_t(r, k) for r in REDES for k in ("curtidas", "comentarios", "compart")) / tv, 2) if tv else None
     return {"redes": out, "tot": tot, "total_views": tv, "total_curtidas": sum(out[r]["total_curtidas"] for r in REDES),
-            "eng": eng, "tem_hist": desde != "hoje", "desde": desde}
+            "eng": eng, "tem_hist": desde != "hoje", "desde": desde,
+            "dia_buffer": (sync.dia_buffer() - timedelta(days=1)).isoformat()}
 
 
 def eventos_de(projs, limite=30):
