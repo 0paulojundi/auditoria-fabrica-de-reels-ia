@@ -1,0 +1,6 @@
+.dados_locais.json
+*.env
+.env*
+__pycache__/
+*.pyc
+rodar_local.py
