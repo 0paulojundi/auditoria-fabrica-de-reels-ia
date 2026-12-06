@@ -291,7 +291,7 @@ def resumo_redes(evo, dps):
             desde = "hoje"
         elif antes[0] > (hoje - timedelta(days=30)).isoformat():
             desde = desde or antes[0]
-        kb = sync.dia_buffer()   # Instagram/TikTok: a medicao da Buffer (~3h23) fecha o dia ANTERIOR
+        kb = hoje   # Instagram/TikTok: "dia anterior" = ontem no calendario; a medicao da Buffer (~3h23) entra nele
         for r in REDES:
             for k in MET:
                 agora_ = d["tot"][r].get(k, 0) or 0
@@ -317,8 +317,8 @@ def resumo_redes(evo, dps):
     eng = round(100 * sum(_t(r, k) for r in REDES for k in ("curtidas", "comentarios", "compart")) / tv, 2) if tv else None
     return {"redes": out, "tot": tot, "total_views": tv, "total_curtidas": sum(out[r]["total_curtidas"] for r in REDES),
             "eng": eng, "tem_hist": desde != "hoje", "desde": desde,
-            "dia_buffer": (sync.dia_buffer() - timedelta(days=1)).isoformat(),
-            "dia_buffer2": (sync.dia_buffer() - timedelta(days=2)).isoformat(),
+            "dia_buffer": (hoje - timedelta(days=1)).isoformat(),
+            "dia_buffer2": (hoje - timedelta(days=2)).isoformat(),
             "ontem": (hoje - timedelta(days=1)).isoformat()}
 
 
