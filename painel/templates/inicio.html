@@ -23,7 +23,7 @@
 
 <div class="cab secao reveal" style="margin-bottom:12px"><h2>Views</h2><span class="mut peq">Instagram, TikTok e YouTube juntos</span></div>
 <div class="grade g4">
-  <div class="card kpi reveal"><div class="rot">{{ ic('olho') }}Views do dia</div><div class="val" data-count="{{ rs.redes.youtube.views.hoje }}">0</div><div class="sub">YouTube ao vivo · {{ num(rs.redes.youtube.curtidas.hoje) }} curtidas · ontem {{ num(rs.redes.youtube.views.ontem) }}</div>{{ ic('olho', 'ico') }}</div>
+  <div class="card kpi reveal"><div class="rot">{{ ic('olho') }}Views do dia</div><div class="val" data-count="{{ rs.redes.youtube.views.hoje }}">0</div><div class="sub">{{ num(rs.redes.youtube.curtidas.hoje) }} curtidas · ontem {{ num(rs.redes.instagram.views.hoje + rs.redes.tiktok.views.hoje + rs.redes.youtube.views.ontem) }}</div>{{ ic('olho', 'ico') }}</div>
   <div class="card kpi reveal"><div class="rot">{{ ic('olho') }}Views na semana</div><div class="val" data-count="{{ rs.tot.views.semana }}">0</div><div class="sub">últimos 7 dias · {{ num(rs.tot.curtidas.semana) }} curtidas</div>{{ ic('olho', 'ico') }}</div>
   <div class="card kpi reveal"><div class="rot">{{ ic('olho') }}Views no mês</div><div class="val" data-count="{{ rs.tot.views.mes }}">0</div><div class="sub">últimos 30 dias · {{ num(rs.total_views) }} no total</div>{{ ic('olho', 'ico') }}</div>
   <div class="card kpi reveal"><div class="rot">{{ ic('play') }}Posts publicados</div><div class="val" data-count="{{ total.posts }}">0</div><div class="sub">cada vídeo conta 1 por rede</div>{{ ic('play', 'ico') }}</div>
