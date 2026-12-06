@@ -4,9 +4,14 @@
     <div class="rc-cab"><i style="background:{{ REDE_COR[r] }}"></i><h3>{{ REDE_NOME[r] }}</h3>
       <span class="mut peq">{% if r == 'youtube' %}<span class="vivo" style="display:inline-block;width:6px;height:6px;margin-right:5px;vertical-align:middle"></span>ao vivo{% else %}Buffer · 1x por dia{% endif %}</span></div>
     <div class="rc-grade">
-      {% set ant = r != 'youtube' %}{% set dd = rs.dia_buffer[8:10] ~ '/' ~ rs.dia_buffer[5:7] %}
-      <div><small>{% if ant %}Views de {{ dd }} (dia anterior){% else %}Views do dia{% endif %}</small><b data-count="{{ x.views.hoje }}">0</b><em>{{ 'dia antes' if ant else 'ontem' }} {{ num(x.views.ontem) }}</em></div>
-      <div><small>{% if ant %}Curtidas de {{ dd }} (dia anterior){% else %}Curtidas do dia{% endif %}</small><b data-count="{{ x.curtidas.hoje }}">0</b><em>{{ 'dia antes' if ant else 'ontem' }} {{ num(x.curtidas.ontem) }}</em></div>
+      {% set ant = r != 'youtube' %}
+      {% set d1 = (rs.dia_buffer if ant else rs.ontem) %}{% set d2 = (rs.dia_buffer2 if ant else rs.ontem) %}
+      {% set l1 = ('Views de ' ~ d1[8:10] ~ '/' ~ d1[5:7] ~ ' (dia anterior)') if ant else 'Views de hoje' %}
+      <div><small>{{ l1 }}</small><b data-count="{{ x.views.hoje }}">0</b><em>{{ 'fechado pela Buffer' if ant else 'ao vivo' }}</em></div>
+      <div><small>{{ ('Curtidas de ' ~ d1[8:10] ~ '/' ~ d1[5:7] ~ ' (dia anterior)') if ant else 'Curtidas de hoje' }}</small><b data-count="{{ x.curtidas.hoje }}">0</b><em>{{ 'fechado pela Buffer' if ant else 'ao vivo' }}</em></div>
+      {% set dd = (rs.dia_buffer2 if ant else rs.ontem) %}
+      <div><small>Views de {{ dd[8:10] }}/{{ dd[5:7] }}{{ ' (dia antes)' if ant else ' (ontem)' }}</small><b data-count="{{ x.views.ontem }}">0</b><em>dia fechado</em></div>
+      <div><small>Curtidas de {{ dd[8:10] }}/{{ dd[5:7] }}{{ ' (dia antes)' if ant else ' (ontem)' }}</small><b data-count="{{ x.curtidas.ontem }}">0</b><em>dia fechado</em></div>
       <div><small>Views no total</small><b data-count="{{ x.total_views }}">0</b><em>{{ x.posts }} post(s) publicado(s)</em></div>
       <div><small>Curtidas no total</small><b data-count="{{ x.total_curtidas }}">0</b><em>{% if eng %}engajamento {{ (num(x.eng, 1) ~ '%') if x.eng is not none else '–' }}{% else %}desde o 1º post{% endif %}</em></div>
     </div>
