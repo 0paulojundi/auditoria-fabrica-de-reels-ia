@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from "_ic.html" import ic %}
+{% block titulo %}Relatório semanal{% endblock %}
+{% block corpo %}
+<div class="topo reveal"><div><div class="sobre">Toda segunda, às {{ proximo }}h</div><h1>Relatório semanal</h1>
+  <div class="mut peq">Insights e analytics de cada vídeo (Instagram e TikTok pela Buffer, YouTube pela API), com o ganho da semana e um resumo no final.</div></div>
+  {% if usuario.papel == 'admin' %}<div style="display:flex;gap:8px;flex-wrap:wrap">
+    {% if k %}<a class="btn sm" href="{{ url_for('relatorio_exportar', s=k) }}">{{ ic('baixar') }}Exportar .md</a>
+    <a class="btn sm ghost" href="{{ url_for('relatorio_exportar', s=k, f='zip') }}">Exportar .zip (pasta Relatórios)</a>{% endif %}
+    <form method="post" action="{{ url_for('relatorio_gerar') }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="btn sm ghost" title="Refaz o relatório da última semana fechada com os números de agora">Gerar de novo</button></form>
+  </div>{% endif %}</div>
+{% if semanas|length > 1 %}
+<div class="chips reveal" style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px">
+  {% for s in semanas %}<a class="chip {{ 'ativo' if s.k == k }}" href="{{ url_for('relatorio_pagina', s=s.k) }}">{{ s.rot }}</a>{% endfor %}
+</div>{% endif %}
+{% if texto %}
+<div class="card reveal md" style="overflow-x:auto">{{ texto|md|safe }}</div>
+{% else %}
+<div class="card reveal"><p class="mut">Ainda não há relatório. O primeiro é gerado na segunda-feira às {{ proximo }}h, com os números da semana que passou.</p></div>
+{% endif %}
+{% endblock %}
