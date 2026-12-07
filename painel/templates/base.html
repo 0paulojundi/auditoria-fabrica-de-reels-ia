@@ -1,4 +1,4 @@
-﻿{% from "_ic.html" import ic, logo %}<!doctype html>
+{% from "_ic.html" import ic, logo %}<!doctype html>
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
@@ -27,6 +27,7 @@
       {% if meus|length > 1 %}<a href="{{ url_for('inicio') }}" class="{{ 'ativo' if ep=='inicio' }}">{{ ic('inicio') }}Visão geral</a>{% endif %}
       <a href="{{ url_for('vendas') }}" class="{{ 'ativo' if ep=='vendas' }}">{{ ic('vendas') }}Vendas</a>
       <a href="{{ url_for('avisos') }}" class="{{ 'ativo' if ep=='avisos' }}">{{ ic('avisos') }}Avisos<span class="badge-n"></span></a>
+      <a href="{{ url_for('relatorio_pagina') }}" class="{{ 'ativo' if ep=='relatorio_pagina' }}">{{ ic('grafico') }}Relatório</a>
       <div class="nav-tit">{{ 'Perfis' if meus|length > 1 else 'Seu perfil' }}</div>
       {% for p in meus %}
       <a href="{{ url_for('inicio') if (pa==p and meus|length > 1) else url_for('projeto', p=p) }}" class="{{ 'ativo' if pa==p }}" title="{{ 'Clique de novo para voltar à visão geral' if pa==p and meus|length > 1 else '' }}"><span class="dot" style="background:{{ PROJETOS[p].cor }}"></span>{{ PROJETOS[p].nome }}</a>
@@ -82,6 +83,7 @@
   {% else %}<a href="{{ url_for('projeto', p=meus[0]) }}" class="{{ 'ativo' if pa }}">{{ ic('grafico') }}Perfil</a>{% endif %}
   <a href="{{ url_for('vendas') }}" class="{{ 'ativo' if ep=='vendas' }}">{{ ic('vendas') }}Vendas</a>
   <a href="{{ url_for('avisos') }}" class="{{ 'ativo' if ep=='avisos' }}">{{ ic('avisos') }}Avisos<span class="badge-n" style="position:absolute;top:0;right:4px"></span></a>
+  <a href="{{ url_for('relatorio_pagina') }}" class="{{ 'ativo' if ep=='relatorio_pagina' }}">{{ ic('grafico') }}Relatório</a>
   {% if usuario.papel == 'admin' %}<a href="{{ url_for('gerenciar') }}" class="{{ 'ativo' if ep in ('gerenciar','integracoes') }}">{{ ic('contas') }}Admin</a>{% endif %}
   <a href="{{ url_for('conta') }}" class="{{ 'ativo' if ep=='conta' }}">{{ ic('conta') }}Conta</a>
 </nav>
