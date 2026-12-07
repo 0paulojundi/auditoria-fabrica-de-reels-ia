@@ -6,14 +6,16 @@ import logging
 import os
 import secrets
 import time
+import unicodedata
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from functools import wraps
+from urllib.parse import quote
 
 from flask import (Flask, abort, flash, g, jsonify, redirect, render_template, request, session,
                    url_for)
 
-from . import contas, fontes, push, store, sync
+from . import contas, fontes, push, relatorio, store, sync
 from .metricas import COLUNAS, HIST, REDES_BUFFER, SOMA, do_post, norm  # noqa: F401
 from .config import (APP_NOME, PROJETOS, REDE_COR, REDE_NOME, REDES, SITE_VENDAS, TZ, env)
 
@@ -332,6 +334,26 @@ def insight(p):
     return store.get(f"insights:{p}")
 
 
+def montar_relatorio(ini, fim):
+    """Junta os numeros de todos os perfis para o relatorio semanal (ver relatorio.py)."""
+    vd = dados_vendas(list(PROJETOS), dias=30)
+    projs = []
+    for p in PROJETOS:
+        d = dados_projeto(p)
+        rs = resumo_redes(dados_evolucao([p]), {p: d})
+        projs.append(relatorio.projeto_dados(p, d, rs, relatorio.vendas_da_semana(vd["lista"], p, ini, fim),
+                                             ini, fim, insight(p)))
+    return {"ini": ini.isoformat(), "fim": fim.isoformat(), "gerado_em": sync.agora().isoformat(), "projetos": projs}
+
+
+def garantir_relatorio(forcar=False):
+    try:
+        return relatorio.garantir(montar_relatorio, forcar)
+    except Exception:
+        logging.exception("relatorio falhou")
+        return None
+
+
 # ------------------------------------------------------------------ paginas
 @app.route("/entrar", methods=["GET", "POST"])
 def entrar():
@@ -431,6 +453,49 @@ def vendas():
 @login_req
 def avisos():
     return render_template("avisos.html", eventos=eventos_de(contas.visiveis(g.u), 200))
+
+
+@app.route("/relatorio")
+@login_req
+def relatorio_pagina():
+    garantir_relatorio()
+    rels = store.get("relatorios", {}) or {}
+    chaves = sorted(rels, reverse=True)
+    k = request.args.get("s") if request.args.get("s") in rels else (chaves[0] if chaves else None)
+    texto = relatorio.md(rels[k], contas.visiveis(g.u)) if k else ""
+    semanas = [{"k": c, "rot": relatorio.nome_arquivo(date.fromisoformat(rels[c]["ini"]), date.fromisoformat(rels[c]["fim"]))
+                .replace("Relatório dia ", "").replace("-", "/")} for c in chaves]
+    return render_template("relatorio.html", texto=texto, k=k, semanas=semanas,
+                           proximo=relatorio.HORA, rel=rels.get(k))
+
+
+@app.route("/relatorio/exportar")
+@admin_req
+def relatorio_exportar():
+    rels = store.get("relatorios", {}) or {}
+    k = request.args.get("s")
+    if k not in rels:
+        abort(404)
+    ini, fim = date.fromisoformat(rels[k]["ini"]), date.fromisoformat(rels[k]["fim"])
+    nome = relatorio.nome_arquivo(ini, fim)
+    texto = relatorio.md(rels[k])   # admin: todos os perfis
+    if request.args.get("f") == "zip":
+        corpo, tipo, arq = relatorio.zip_bytes(nome, texto), "application/zip", nome + ".zip"
+    else:
+        corpo, tipo, arq = texto.encode("utf-8"), "text/markdown; charset=utf-8", nome + ".md"
+    r = app.response_class(corpo, mimetype=tipo.split(";")[0])
+    if tipo.startswith("text"):
+        r.headers["Content-Type"] = tipo
+    r.headers["Content-Disposition"] = f"attachment; filename=\"{unicodedata.normalize('NFKD', arq).encode('ascii', 'ignore').decode() or 'relatorio'}\"; filename*=UTF-8''{quote(arq)}"
+    return r
+
+
+@app.route("/relatorio/gerar", methods=["POST"])
+@admin_req
+def relatorio_gerar():
+    k = garantir_relatorio(forcar=True)
+    flash("Relatório gerado com os números de agora." if k else "Não foi possível gerar o relatório agora.")
+    return redirect(url_for("relatorio_pagina", s=k) if k else url_for("relatorio_pagina"))
 
 
 @app.route("/conta", methods=["GET", "POST"])
@@ -618,7 +683,9 @@ def api_cron():
     auth = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
     if not (_bate("CRON_SECRET", auth) or _bate("CRON_SECRET", request.args.get("key"))):
         abort(401)
-    return jsonify(avisos=sync.atualizar_tudo(forcar=True))
+    n = sync.atualizar_tudo(forcar=True)
+    garantir_relatorio()   # segunda, 8h: gera o relatorio da semana (uma vez)
+    return jsonify(avisos=n)
 
 
 @app.route("/api/kiwify/webhook", methods=["POST"])
