@@ -173,7 +173,7 @@ def _construir(web, ini, fim, vendas):
                 base, aprox = _soma_redes(da["tot"], r), False
             else:
                 b = _base_historico(p, r, ini)
-                base, aprox = ({k: (b.get(k) or 0) for k in SOMAVEIS} if b is not None else None), True
+                base, aprox = {k: ((b or {}).get(k) or 0) for k in SOMAVEIS}, True   # sem retrato antigo: conta tudo o que foi medido
             redes[r] = {"posts": d["cont"].get("sent_" + r, 0), **agora_t, "eng": t.get("eng"), "tempo": t.get("tempo"),
                         "views_sem": max(0, agora_t["views"] - base["views"]) if base else None,
                         "curtidas_sem": max(0, agora_t["curtidas"] - base["curtidas"]) if base else None,
@@ -222,7 +222,9 @@ def _construir(web, ini, fim, vendas):
                       "stories": stories, "mediana_views": mediana,
                       "vendas": {"qtd": len(vendas_p), "bruto": sum(v.get("bruto") or 0 for v in vendas_p)},
                       "insight": (ins.get("md") or "")[:6000], "insight_semana": ins.get("semana")})
-    return {"ini": ini.isoformat(), "fim": fim.isoformat(), "projetos": projs,
+    hist = store.get("historico", {}) or {}
+    dias = sorted({d for h in hist.values() for d in (h or {})})
+    return {"ini": ini.isoformat(), "fim": fim.isoformat(), "projetos": projs, "desde": dias[0] if dias else None,
             "foto": {"em": foto.get("em"), "sem_foto": sem_foto, "anterior_em": ant.get("em") if ant else None}}
 
 
@@ -400,6 +402,10 @@ def analise(rel):
     if rel["foto"]["sem_foto"]:
         L.append("**Aviso:** esta semana não tinha a foto congelada de segunda 23h00 (recurso novo), então os números são os de "
                  f"{sync.iso(rel['foto']['em']).astimezone(TZ).strftime('%d/%m %H:%M')}. A partir da próxima segunda o corte é exato.")
+    desde = rel.get("desde")
+    if desde and desde > ini.astimezone(TZ).date().isoformat():
+        L.append(f"**Dados parciais:** o app só tem leituras a partir de {desde[8:10]}/{desde[5:7]}; o relatório mostra tudo o que foi "
+                 f"medido de {desde[8:10]}/{desde[5:7]} até {dm(fim)}.")
     if any(r["base_aprox"] for p in projs for r in p["redes"].values()):
         L.append("**Base aproximada:** sem a foto da segunda anterior, o ganho da semana usa o último retrato diário do histórico.")
     return L
