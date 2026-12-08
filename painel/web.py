@@ -476,7 +476,7 @@ def relatorio_pagina():
 def relatorio_gerar():
     try:
         k = relatorio.gerar(sys.modules[__name__])
-        flash("Relatório gerado: dados até segunda 8h00, montado e conferido 3 vezes.")
+        flash("Relatório gerado: dados até segunda 23h00, montado e conferido 3 vezes.")
         return redirect(url_for("relatorio_pagina", s=k))
     except relatorio.Falha as e:
         flash(str(e))
