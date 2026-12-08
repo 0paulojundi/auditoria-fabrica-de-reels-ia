@@ -8,7 +8,7 @@
 <div class="topo reveal">
   <div style="display:flex;gap:14px;align-items:center">
     <span style="width:8px;align-self:stretch;border-radius:6px;background:{{ P.cor }}"></span>
-    <div><div class="sobre">Perfil · cupom <span class="cupom" style="margin-left:4px">{{ P.cupom }}</span></div><h1>{{ P.nome }}</h1>
+    <div><div class="sobre">Perfil · código <span class="cupom" style="margin-left:4px">{{ P.tag }}</span></div><h1>{{ P.nome }}</h1>
     <div class="mut peq">{{ d.cont.get('sent', 0) }} de {{ d.total }} posts publicados{% if d.proximo %} · próximo em {{ local(d.proximo[0]) }}: “{{ d.proximo[1] }}”{% endif %}</div></div>
   </div>
   {{ sync_status(atualizado) }}
@@ -16,10 +16,10 @@
 {% if d.erro %}<div class="flash alerta">Não consegui ler a Buffer deste perfil: {{ d.erro }}</div>{% endif %}
 
 <div class="grade g4">
-  <div class="card kpi amarelo-k reveal"><div class="rot">{{ ic('dinheiro') }}Faturamento hoje</div><div class="val" data-count="{{ V.bruto_dia / 100 }}" data-fmt="brl">R$ 0</div><div class="sub">{{ V.qtd_dia }} venda(s) com {{ P.cupom }}</div>{{ ic('dinheiro','ico') }}</div>
+  <div class="card kpi amarelo-k reveal"><div class="rot">{{ ic('dinheiro') }}Faturamento hoje</div><div class="val" data-count="{{ V.bruto_dia / 100 }}" data-fmt="brl">R$ 0</div><div class="sub">{{ V.qtd_dia }} venda(s) · inclui order bumps</div>{{ ic('dinheiro','ico') }}</div>
   <div class="card kpi reveal"><div class="rot">{{ ic('dinheiro') }}Faturamento na semana</div><div class="val" data-count="{{ V.bruto_sem / 100 }}" data-fmt="brl">R$ 0</div><div class="sub">últimos 7 dias · {{ V.qtd_sem }} venda(s)</div>{{ ic('dinheiro','ico') }}</div>
   <div class="card kpi reveal"><div class="rot">{{ ic('dinheiro') }}Faturamento no mês</div><div class="val" data-count="{{ V.bruto / 100 }}" data-fmt="brl">R$ 0</div><div class="sub">últimos 30 dias · líquido {{ brl(V.liquido) }}</div>{{ ic('dinheiro','ico') }}</div>
-  <div class="card kpi reveal"><div class="rot">{{ ic('cupom') }}Vendas com {{ P.cupom }}</div><div class="val" data-count="{{ V.qtd }}">0</div><div class="sub">últimos 30 dias{% if V.estornos %} · {{ V.estornos }} estorno(s){% endif %}</div>{{ ic('cupom','ico') }}</div>
+  <div class="card kpi reveal"><div class="rot">{{ ic('cupom') }}Vendas {{ P.tag }}</div><div class="val" data-count="{{ V.qtd }}">0</div><div class="sub">últimos 30 dias{% if V.estornos %} · {{ V.estornos }} estorno(s){% endif %}</div>{{ ic('cupom','ico') }}</div>
 </div>
 
 <div class="grade g4 secao">
@@ -49,7 +49,7 @@
   </div>
 </div>
 
-<div class="card secao reveal"><div class="cab"><h2>Vendas com o cupom {{ P.cupom }}</h2><span class="mut peq">por dia · últimos 30 dias</span></div><div id="g-dias"></div></div>
+<div class="card secao reveal"><div class="cab"><h2>Vendas do perfil {{ P.tag }}</h2><span class="mut peq">por dia · últimos 30 dias</span></div><div id="g-dias"></div></div>
 
 <div class="card secao reveal"><div class="cab"><h2>Vídeos</h2><span class="mut peq">views em cada rede · ponto verde = ao vivo · "medindo…" = a Buffer ainda não mediu (~1 dia)</span></div>
   <div class="tabela-wrap"><table>
@@ -77,9 +77,9 @@
       <td class="peq mut" style="white-space:nowrap">{{ local(s.quando) }}</td><td>{{ s.produto or 'Produto' }}</td>
       <td><span class="selo {{ 'ok' if s.status in ('paid','approved','authorized','completed') else ('erro' if s.status in ('refunded','chargedback','refused') else '') }}"><i></i>{{ VENDA_STATUS.get(s.status, s.status) }}</span></td>
       <td class="n">{{ brl(s.bruto) }}</td></tr>{% endfor %}</tbody></table></div>
-    {% else %}<div class="vazio">{{ ic('cupom') }}<div>Nenhuma venda com o cupom {{ P.cupom }} ainda.</div></div>{% endif %}
+    {% else %}<div class="vazio">{{ ic('cupom') }}<div>Nenhuma venda do perfil {{ P.tag }} ainda.</div></div>{% endif %}
   </div>
-  <div class="card reveal"><div class="cab"><h2>Avisos</h2></div>{{ feed(eventos, 'Quando um vídeo deste perfil for publicado ou vender pelo cupom, aparece aqui.') }}</div>
+  <div class="card reveal"><div class="cab"><h2>Avisos</h2></div>{{ feed(eventos, 'Quando um vídeo deste perfil for publicado ou vender, aparece aqui.') }}</div>
 </div>
 
 <div class="card secao reveal"><div class="cab"><h2>Insights da revisão semanal</h2><span class="mut peq">{% if ins %}{{ ins.semana or '' }} · enviado {{ local(ins.em) }}{% endif %}</span></div>
@@ -97,7 +97,7 @@ pinta('views');
 document.querySelectorAll('#met .chip').forEach((b) => b.addEventListener('click', () => {
   document.querySelectorAll('#met .chip').forEach((x) => x.classList.toggle('ativo', x === b)); pinta(b.dataset.k);
 }));
-Charts.columns(document.getElementById('g-dias'), G.serie, G.series, {height: 180, vazio: 'Nenhuma venda com este cupom nos últimos 30 dias.'});
+Charts.columns(document.getElementById('g-dias'), G.serie, G.series, {height: 180, vazio: 'Nenhuma venda deste perfil nos últimos 30 dias.'});
 Charts.evolucao(document.getElementById('g-evo'), G.evo, G.redes, {perfil: {{ p|tojson }}, linhas: true, vazio: 'A evolução começa a aparecer a partir do 2º dia de leitura: o app guarda um retrato por dia.'});
 </script>
 {% endblock %}
