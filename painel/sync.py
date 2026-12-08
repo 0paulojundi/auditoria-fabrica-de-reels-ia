@@ -566,12 +566,12 @@ def _historico(yt_dados, ig=None, tt=None):
         store.put("historico_base", base)
 
 
-# ------------------------------------------------------------------ foto de segunda 8h (relatorio)
-CORTE_H = 8   # o relatorio semanal fecha na segunda, 8h00 (Brasilia)
+# ------------------------------------------------------------------ foto de segunda 23h (relatorio)
+CORTE_H = 23   # o relatorio semanal fecha na segunda, 23h00 (Brasilia)
 
 
 def proximo_corte(ref=None):
-    """Proxima segunda 8h00 (hoje, se ainda nao passou). Dados lidos depois dela entram na semana seguinte."""
+    """Proxima segunda 23h00 (hoje, se ainda nao passou). Dados lidos depois dela entram na semana seguinte."""
     loc = (ref or agora()).astimezone(TZ)
     seg = loc.date() - timedelta(days=loc.weekday())
     c = datetime.combine(seg, hora(CORTE_H), tzinfo=TZ)
@@ -583,8 +583,8 @@ def chave_foto(corte):
 
 
 def _foto_semanal(yt_dados, ig, tt):
-    """Guarda, a cada leitura ate segunda 8h00, os numeros brutos de todos os posts. A ultima foto tirada antes do
-    corte fica congelada: leituras das 8h01 em diante vao para a foto da semana seguinte."""
+    """Guarda, a cada leitura ate segunda 23h00, os numeros brutos de todos os posts. A ultima foto tirada antes do
+    corte fica congelada: leituras das 23h01 em diante vao para a foto da semana seguinte."""
     corte = proximo_corte()
     chave = chave_foto(corte)
     store.put(chave, {"corte": corte.isoformat(), "em": agora().isoformat(),
