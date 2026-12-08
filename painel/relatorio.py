@@ -218,7 +218,7 @@ def _construir(web, ini, fim, vendas):
         vendas_p = [v for v in vendas if v.get("proj") == p and v.get("status") in sync.VENDIDO and v.get("quando")
                     and ini < v["quando"].astimezone(TZ) <= fim]
         ins = store.get(f"insights:{p}") or {}
-        projs.append({"p": p, "nome": PROJETOS[p]["nome"], "cupom": PROJETOS[p]["cupom"], "redes": redes, "videos": videos,
+        projs.append({"p": p, "nome": PROJETOS[p]["nome"], "tag": PROJETOS[p]["tag"], "redes": redes, "videos": videos,
                       "stories": stories, "mediana_views": mediana,
                       "vendas": {"qtd": len(vendas_p), "bruto": sum(v.get("bruto") or 0 for v in vendas_p)},
                       "insight": (ins.get("md") or "")[:6000], "insight_semana": ins.get("semana")})
@@ -365,7 +365,7 @@ def analise(rel):
     n_st = sum(len(p["stories"]) for p in projs)
     L.append(f"De {dm(ini)} 23h01 a {dm(fim)} 23h00, os {len(projs)} perfil(is) somaram **{fmt(views_sem)} views** e "
              f"**{fmt(curt_sem)} curtidas** nos vídeos (stories à parte), com **{novos} vídeo(s) novo(s)**, "
-             f"**{n_st} story(ies)** e **{qtd} venda(s) pelos cupons ({brl(bruto)})**.")
+             f"**{n_st} story(ies)** e **{qtd} venda(s) dos perfis ({brl(bruto)})**.")
     por_rede = [(r, sum(p["redes"][r].get("views_sem") or 0 for p in projs), _eng([p["redes"][r] for p in projs])) for r in REDES]
     if any(x[1] for x in por_rede):
         r, vs, _ = max(por_rede, key=lambda x: x[1])
@@ -383,9 +383,9 @@ def analise(rel):
         L.append("**Sem vídeo novo na semana:** " + ", ".join(sem_video) + ". Sem postar, o alcance depende só dos vídeos antigos.")
     sem_venda = [p["nome"] for p in projs if not p["vendas"]["qtd"]]
     if sem_venda and len(sem_venda) < len(projs):
-        L.append("**Sem vendas pelo cupom:** " + ", ".join(sem_venda) + ".")
+        L.append("**Sem vendas:** " + ", ".join(sem_venda) + ".")
     elif sem_venda:
-        L.append("Nenhum perfil vendeu pelo cupom na semana: confira se o link/cupom está na bio e na legenda.")
+        L.append("Nenhum perfil vendeu na semana: confira se o link de rastreio de cada perfil está na bio e na legenda.")
     todos = [(sum((x.get("views") or 0) for x in v["redes"].values()), p["nome"], v) for p in projs for v in p["videos"]]
     todos.sort(key=lambda x: -x[0])
     if todos and todos[0][0]:
@@ -414,7 +414,7 @@ def analise(rel):
 def visao(rel):
     """Tabelas de visao geral (usadas na pagina e no .md)."""
     projs = rel["projetos"]
-    perfis = [{"nome": p["nome"], "cupom": p["cupom"], "novos": sum(1 for v in p["videos"] if v["nova"]),
+    perfis = [{"nome": p["nome"], "tag": p["tag"], "novos": sum(1 for v in p["videos"] if v["nova"]),
                "views_sem": _soma(p, "views_sem"), "curtidas_sem": _soma(p, "curtidas_sem"), "views": _soma(p, "views"),
                "curtidas": _soma(p, "curtidas"), "videos": len(p["videos"]), "stories": len(p["stories"]),
                "vendas": p["vendas"]["qtd"], "bruto": p["vendas"]["bruto"]} for p in projs]
@@ -450,13 +450,13 @@ def md(rel):
     o = [f"# Relatório semanal · {dm(ini)} 23h01 a {dm(fim)}/{fim.year} 23h00", "",
          f"Gerado em {gerado.strftime('%d/%m/%Y %H:%M')} (Brasília). Dados congelados na segunda 23h00"
          + (f" (foto de {sync.iso(rel['foto']['em']).astimezone(TZ).strftime('%d/%m %H:%M')})" if rel['foto'].get('em') else "")
-         + ". Fontes: Buffer (Instagram e TikTok), API do YouTube e vendas pelos cupons (Kiwify).",
+         + ". Fontes: Buffer (Instagram e TikTok), API do YouTube e vendas (Kiwify, com order bumps).",
          f"Verificação: relatório montado {ver['passagens']} vezes, passagens idênticas e {len(ver['checagens'])} conferências aprovadas.", "",
          "## Visão geral dos perfis", "",
          "| Perfil | Vídeos novos | Views (semana) | Curtidas (semana) | Views (total) | Curtidas (total) | Stories | Vendas | Faturamento |",
          "|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
     for p in rel_v["perfis"]:
-        o.append(f"| {p['nome']} ({p['cupom']}) | {p['novos']} | {fmt(p['views_sem'])} | {fmt(p['curtidas_sem'])} | {fmt(p['views'])} | "
+        o.append(f"| {p['nome']} ({p['tag']}) | {p['novos']} | {fmt(p['views_sem'])} | {fmt(p['curtidas_sem'])} | {fmt(p['views'])} | "
                  f"{fmt(p['curtidas'])} | {p['stories']} | {p['vendas']} | {brl(p['bruto'])} |")
     o += ["", "## Por rede (vídeos, sem stories)", "",
           "| Rede | Posts | Views (semana) | Curtidas (semana) | Views (total) | Curtidas (total) | Comentários | Compart. | Engaj. % |",
@@ -465,7 +465,7 @@ def md(rel):
         o.append(f"| {r['nome']} | {r['posts']} | {fmt(r['views_sem'])} | {fmt(r['curtidas_sem'])} | {fmt(r['views'])} | {fmt(r['curtidas'])} | "
                  f"{fmt(r['comentarios'])} | {fmt(r['compart'])} | {fmt(r['eng'], 1) if r['eng'] is not None else '–'} |")
     for p in rel["projetos"]:
-        o += ["", f"## {p['nome']} ({p['cupom']})", "", f"Vendas na semana: **{p['vendas']['qtd']}** ({brl(p['vendas']['bruto'])}).", "",
+        o += ["", f"## {p['nome']} ({p['tag']})", "", f"Vendas na semana: **{p['vendas']['qtd']}** ({brl(p['vendas']['bruto'])}).", "",
               "| Rede | Posts | Views (semana) | Curtidas (semana) | Views (total) | Alcance | Curtidas (total) | Comentários | Compart. | Salvos | Engaj. % |",
               "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
         for r in REDES:
