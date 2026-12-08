@@ -54,7 +54,7 @@ def _enviar(usuario, titulo, corpo, url="/avisos", erros=None):
 
 
 def enviar_para_projeto(proj, titulo, corpo):
-    """Admins recebem tudo; gestor so do proprio projeto. Venda sem cupom (proj None) so admin."""
+    """Admins recebem tudo; gestor so do proprio projeto. Venda sem perfil (proj None) so admin."""
     for uid, u in contas.todas().items():
         if u["papel"] == "admin" or (proj and proj in u.get("projetos", [])):
             _enviar(uid, titulo, corpo)
