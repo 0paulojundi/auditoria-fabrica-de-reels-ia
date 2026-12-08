@@ -136,7 +136,7 @@
     },
     {
       "path": "/api/cron",
-      "schedule": "59 10 * * 1"
+      "schedule": "59 1 * * 2"
     }
   ]
 }
