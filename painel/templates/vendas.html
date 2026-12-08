@@ -3,19 +3,31 @@
 {% block titulo %}Vendas{% endblock %}
 {% block corpo %}
 <div class="topo reveal"><div><div class="sobre">Kiwify</div><h1>Vendas</h1>
-  <div class="mut peq">Últimos 30 dias. A venda conta para o perfil pelo cupom (COMO, SOFREDOR, DIARIO, CHEF, CLAUDE) ou pelo link de rastreio do perfil.</div></div></div>
+  <div class="mut peq">Últimos 30 dias. A venda conta para o perfil pelo link de rastreio dele (?sck=COMO, SOFREDOR, DIARIO, CHEF, CLAUDE). O faturamento inclui os order bumps.</div></div></div>
 
 <div class="grade g5">
 {% for p in meus %}{% set r = vd.res[p] %}
   <div class="card kpi reveal" style="border-top:4px solid {{ PROJETOS[p].cor }}">
-    <div class="rot"><span class="cupom">{{ PROJETOS[p].cupom }}</span></div>
+    <div class="rot"><span class="cupom">{{ PROJETOS[p].tag }}</span></div>
     <div class="val" data-count="{{ r.qtd }}">0</div>
     <div class="sub">{{ PROJETOS[p].nome }}<br>{{ brl(r.bruto) }}</div>
   </div>
 {% endfor %}
 {% if usuario.papel == 'admin' %}{% set r = vd.res[None] %}
-  <div class="card kpi reveal" style="border-top:4px solid #7d84a8"><div class="rot">Sem cupom</div><div class="val" data-count="{{ r.qtd }}">0</div><div class="sub">site, anúncio ou direto<br>{{ brl(r.bruto) }}</div></div>
+  <div class="card kpi reveal" style="border-top:4px solid #7d84a8"><div class="rot">Sem perfil</div><div class="val" data-count="{{ r.qtd }}">0</div><div class="sub">site, anúncio ou direto<br>{{ brl(r.bruto) }}</div></div>
 {% endif %}
+</div>
+
+<div class="card secao reveal"><div class="cab"><h2>Faturamento por produto</h2><span class="mut peq">últimos 30 dias · produtos e order bumps</span></div>
+  {% set pr = vd.produtos %}{% set ns = namespace(q=0, v=0, vb=0) %}
+  <div class="tabela-wrap"><table>
+    <thead><tr><th>Produto</th><th>Tipo</th><th class="n">Preço</th><th class="n">Vendas</th><th class="n">Faturamento</th></tr></thead>
+    <tbody>{% for k, P in PRODUTOS.items() %}{% set x = pr[k] %}{% set ns.q = ns.q + x.qtd %}{% set ns.v = ns.v + x.bruto %}{% if P.bump %}{% set ns.vb = ns.vb + x.bruto %}{% endif %}<tr>
+      <td>{{ P.nome }}</td><td class="peq mut">{{ 'Order bump' if P.bump else 'Produto' }}</td>
+      <td class="n">{{ brl(P.preco) if P.preco else 'valor da Kiwify' }}</td><td class="n">{{ x.qtd }}</td><td class="n">{{ brl(x.bruto) }}</td></tr>{% endfor %}
+    {% if pr.outro.qtd %}{% set ns.q = ns.q + pr.outro.qtd %}{% set ns.v = ns.v + pr.outro.bruto %}<tr><td>Outros produtos</td><td class="peq mut">–</td><td class="n">–</td><td class="n">{{ pr.outro.qtd }}</td><td class="n">{{ brl(pr.outro.bruto) }}</td></tr>{% endif %}
+    </tbody>
+    <tfoot><tr><th>Total</th><th class="peq mut">{% if ns.vb %}bumps: {{ brl(ns.vb) }}{% endif %}</th><th></th><th class="n">{{ ns.q }}</th><th class="n">{{ brl(ns.v) }}</th></tr></tfoot></table></div>
 </div>
 
 <div class="card secao reveal"><div class="cab"><h2>Todas as vendas</h2><span class="mut peq">{{ lista|length }} registro(s)</span></div>
@@ -23,8 +35,8 @@
     <thead><tr><th>Data</th><th>Perfil</th><th>Produto</th><th>Pagamento</th><th>Status</th><th class="n">Valor</th><th class="n">Líquido</th></tr></thead>
     <tbody>{% for s in lista %}<tr>
       <td class="peq" style="white-space:nowrap">{{ local(s.quando) }}</td>
-      <td>{% if s.proj %}<span class="rede"><i style="background:{{ PROJETOS[s.proj].cor }}"></i>{{ PROJETOS[s.proj].nome }}</span><div class="peq mut">{{ s.cupom }} · via {{ s.origem }}</div>{% else %}<span class="mut">Sem cupom</span>{% endif %}</td>
-      <td>{{ s.produto or '–' }}</td>
+      <td>{% if s.proj %}<span class="rede"><i style="background:{{ PROJETOS[s.proj].cor }}"></i>{{ PROJETOS[s.proj].nome }}</span><div class="peq mut">{{ s.tag or s.cupom }} · via {{ s.origem }}</div>{% else %}<span class="mut">Sem perfil</span>{% endif %}</td>
+      <td>{{ s.produto or '–' }}{% for it in (s.itens or [])[1:] %}<div class="peq mut">+ bump: {{ it.nome }}{% if it.valor %} · {{ brl(it.valor) }}{% endif %}</div>{% endfor %}</td>
       <td class="peq mut">{{ {'pix':'PIX','credit_card':'Cartão','boleto':'Boleto'}.get(s.metodo, s.metodo or '–') }}</td>
       <td><span class="selo {{ 'ok' if s.status in ('paid','approved','authorized','completed') else ('erro' if s.status in ('refunded','chargedback','refused') else '') }}"><i></i>{{ VENDA_STATUS.get(s.status, s.status) }}</span></td>
       <td class="n">{{ brl(s.bruto) }}</td><td class="n mut">{{ brl(s.liquido) }}</td>
