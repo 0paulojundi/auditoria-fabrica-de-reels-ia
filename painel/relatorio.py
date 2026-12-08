@@ -1,7 +1,7 @@
 """Relatorio semanal, gerado SO quando o admin aperta o botao.
 
-Janela: da segunda anterior 8h01 ate a segunda 8h00 (Brasilia). Os numeros vem da "foto" congelada na segunda 8h00
-(ver sync._foto_semanal): o que mudar depois das 8h00 fica para a semana seguinte. A semana e comparada com a foto da
+Janela: da segunda anterior 23h01 ate a segunda 23h00 (Brasilia). Os numeros vem da "foto" congelada na segunda 23h00
+(ver sync._foto_semanal): o que mudar depois das 23h00 fica para a semana seguinte. A semana e comparada com a foto da
 segunda anterior. Antes de gravar, o relatorio e montado 3 vezes e conferido (3 passagens iguais + checagens
 independentes); se alguma falhar, nada e gerado.
 O admin exporta em Markdown (Relatorios/Relatorio dia DD-MM - DD-MM.md)."""
@@ -42,7 +42,7 @@ def dm(d):
 
 # ------------------------------------------------------------------ janela
 def janela(agora=None):
-    """(inicio, fim) da ultima semana fechada: segunda anterior 8h00 ate segunda 8h00. Leituras de 8h01 em diante
+    """(inicio, fim) da ultima semana fechada: segunda anterior 23h00 ate segunda 23h00. Leituras de 23h01 em diante
     pertencem a semana seguinte."""
     loc = (agora or sync.agora()).astimezone(TZ)
     seg = loc.date() - timedelta(days=loc.weekday())
@@ -239,10 +239,10 @@ def _checagens(rel, web):
     def ok(nome, cond, detalhe=""):
         out.append((nome, bool(cond), detalhe))
 
-    ok("Janela de 7 dias (segunda 8h00 a segunda 8h00)", fim - ini == timedelta(days=7) and fim.astimezone(TZ).weekday() == 0
+    ok("Janela de 7 dias (segunda 23h00 a segunda 23h00)", fim - ini == timedelta(days=7) and fim.astimezone(TZ).weekday() == 0
        and fim.astimezone(TZ).hour == sync.CORTE_H and fim.astimezone(TZ).minute == 0)
     em = sync.iso(foto.get("em"))
-    ok("Dados lidos até o corte (nenhuma leitura depois das 8h00)", rel["foto"]["sem_foto"] or (em and em <= fim), str(em))
+    ok("Dados lidos até o corte (nenhuma leitura depois das 23h00)", rel["foto"]["sem_foto"] or (em and em <= fim), str(em))
     erros = []
     stories_ids = set()
     for pr in rel["projetos"]:
@@ -361,7 +361,7 @@ def analise(rel):
     qtd = sum(p["vendas"]["qtd"] for p in projs)
     bruto = sum(p["vendas"]["bruto"] for p in projs)
     n_st = sum(len(p["stories"]) for p in projs)
-    L.append(f"De {dm(ini)} 8h01 a {dm(fim)} 8h00, os {len(projs)} perfil(is) somaram **{fmt(views_sem)} views** e "
+    L.append(f"De {dm(ini)} 23h01 a {dm(fim)} 23h00, os {len(projs)} perfil(is) somaram **{fmt(views_sem)} views** e "
              f"**{fmt(curt_sem)} curtidas** nos vídeos (stories à parte), com **{novos} vídeo(s) novo(s)**, "
              f"**{n_st} story(ies)** e **{qtd} venda(s) pelos cupons ({brl(bruto)})**.")
     por_rede = [(r, sum(p["redes"][r].get("views_sem") or 0 for p in projs), _eng([p["redes"][r] for p in projs])) for r in REDES]
@@ -398,7 +398,7 @@ def analise(rel):
     if pend:
         L.append(f"**Atenção:** {pend} post(s) de Instagram/TikTok ainda sem views medidas pela Buffer (ela mede 1x por dia); entram no próximo relatório.")
     if rel["foto"]["sem_foto"]:
-        L.append("**Aviso:** esta semana não tinha a foto congelada de segunda 8h00 (recurso novo), então os números são os de "
+        L.append("**Aviso:** esta semana não tinha a foto congelada de segunda 23h00 (recurso novo), então os números são os de "
                  f"{sync.iso(rel['foto']['em']).astimezone(TZ).strftime('%d/%m %H:%M')}. A partir da próxima segunda o corte é exato.")
     if any(r["base_aprox"] for p in projs for r in p["redes"].values()):
         L.append("**Base aproximada:** sem a foto da segunda anterior, o ganho da semana usa o último retrato diário do histórico.")
@@ -441,8 +441,8 @@ def md(rel):
     ini, fim = datetime.fromisoformat(rel["ini"]).astimezone(TZ), datetime.fromisoformat(rel["fim"]).astimezone(TZ)
     gerado = datetime.fromisoformat(rel["gerado_em"]).astimezone(TZ)
     ver = rel["verificacao"]
-    o = [f"# Relatório semanal · {dm(ini)} 8h01 a {dm(fim)}/{fim.year} 8h00", "",
-         f"Gerado em {gerado.strftime('%d/%m/%Y %H:%M')} (Brasília). Dados congelados na segunda 8h00"
+    o = [f"# Relatório semanal · {dm(ini)} 23h01 a {dm(fim)}/{fim.year} 23h00", "",
+         f"Gerado em {gerado.strftime('%d/%m/%Y %H:%M')} (Brasília). Dados congelados na segunda 23h00"
          + (f" (foto de {sync.iso(rel['foto']['em']).astimezone(TZ).strftime('%d/%m %H:%M')})" if rel['foto'].get('em') else "")
          + ". Fontes: Buffer (Instagram e TikTok), API do YouTube e vendas pelos cupons (Kiwify).",
          f"Verificação: relatório montado {ver['passagens']} vezes, passagens idênticas e {len(ver['checagens'])} conferências aprovadas.", "",
@@ -502,7 +502,7 @@ def md(rel):
         if p.get("insight"):
             o += ["", f"### Leitura qualitativa da revisão semanal ({p.get('insight_semana') or ''})", ""] + p["insight"].splitlines()
     o += ["", "## Resumo e análise final", ""] + [f"- {t}" for t in rel_v["analise"]]
-    o += ["", "*Notas: \"semana\" é o ganho entre a foto da segunda anterior 8h00 e a foto desta segunda 8h00. Instagram e TikTok vêm da Buffer "
+    o += ["", "*Notas: \"semana\" é o ganho entre a foto da segunda anterior 23h00 e a foto desta segunda 23h00. Instagram e TikTok vêm da Buffer "
           "(mede 1x por dia); o YouTube vem direto da API. Métricas que a rede não entrega aparecem como –. Stories não entram nos posts.*", ""]
     return "\n".join(o)
 
