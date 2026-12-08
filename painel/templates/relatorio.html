@@ -2,6 +2,148 @@
 {% from "_ic.html" import ic %}
 {% block titulo %}Relatório semanal{% endblock %}
 {% block corpo %}
+<style>
+.rel h2{margin:22px 0 10px}.rel h3{margin:18px 0 8px}
+.rel table{width:100%;border-collapse:collapse;font-size:13px}
+.rel th,.rel td{padding:7px 9px;border-bottom:1px solid rgba(255,255,255,.08);text-align:left;white-space:nowrap}
+.rel th.n,.rel td.n{text-align:right;font-variant-numeric:tabular-nums}
+.rel details.vid{border:1px solid rgba(255,255,255,.1);border-radius:12px;margin:8px 0;background:rgba(255,255,255,.03)}
+.rel details.vid>summary{cursor:pointer;padding:12px 14px;display:flex;gap:10px;align-items:center;justify-content:space-between;list-style:none;font-weight:600}
+.rel details.vid>summary::-webkit-details-marker{display:none}
+.rel details.vid>summary::before{content:"▸";margin-right:8px;transition:transform .15s}
+.rel details.vid[open]>summary::before{transform:rotate(90deg)}
+.rel details.vid>summary .tit{flex:1;min-width:0;white-space:normal}
+.rel details.red{margin:6px 14px;border-radius:10px;background:rgba(255,255,255,.04)}
+.rel details.red>summary{cursor:pointer;padding:9px 12px;display:flex;justify-content:space-between;gap:8px;list-style:none;font-weight:500}
+.rel details.red>summary::-webkit-details-marker{display:none}
+.rel details.red>summary::before{content:"▸";margin-right:8px}
+.rel details.red[open]>summary::before{content:"▾"}
+.rel .corpo-v{padding:4px 14px 14px}
+.rel .grade-m{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;padding:6px 12px 12px}
+.rel .grade-m div{background:rgba(255,255,255,.05);border-radius:10px;padding:8px 10px}
+.rel .grade-m b{display:block;font-size:17px}.rel .grade-m small{color:var(--muted)}
+.rel .estr{display:grid;gap:8px;margin:8px 0}
+.rel .estr div{background:rgba(255,255,255,.05);border-radius:10px;padding:9px 12px}
+.rel .estr b{display:block;margin-bottom:3px}
+.rel .tag{font-size:11px;padding:2px 8px;border-radius:99px;background:rgba(255,200,80,.18);margin-left:8px}
+.rel .caixa-st{border:1px dashed rgba(255,255,255,.25);border-radius:12px;padding:12px 14px;margin:14px 0}
+.rel ul{margin:6px 0 6px 18px}
+.rel .ok{color:#7be0a0}
+</style>
+<div class="topo reveal"><div><div class="sobre">Dados de segunda 8h01 até segunda 8h00</div><h1>Relatório semanal</h1>
+  <div class="mut peq">Insights de cada vídeo (Instagram e TikTok pela Buffer, YouTube pela API), com gancho, desenvolvimento e fechamento, stories à parte e um resumo no final.</div></div>
+  {% if usuario.papel == 'admin' %}<div style="display:flex;gap:8px;flex-wrap:wrap">
+    {% if k %}<a class="btn sm" href="{{ url_for('relatorio_exportar', s=k) }}">{{ ic('baixar') }}Exportar .md</a>
+    <a class="btn sm ghost" href="{{ url_for('relatorio_exportar', s=k, f='zip') }}">Exportar .zip (pasta Relatórios)</a>{% endif %}
+    <form method="post" action="{{ url_for('relatorio_gerar') }}" onsubmit="var b=this.querySelector('button');b.disabled=true;b.textContent='Gerando e conferindo 3 vezes…'"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="btn sm {{ 'ghost' if tem_atual }}">{{ 'Gerar novamente' if tem_atual else 'Gerar relatório' }}</button></form>
+  </div>{% endif %}</div>
+{% if semanas %}
+<div class="chips reveal" style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px">
+  {% for s in semanas %}<a class="chip {{ 'ativo' if s.k == k }}" href="{{ url_for('relatorio_pagina', s=s.k) }}">{{ s.rot }}</a>{% endfor %}
+</div>{% endif %}
+
+{% if not rel %}
+<div class="card reveal"><p style="margin:0 0 6px"><b>Nenhum relatório gerado para a semana {{ sem_atual }}.</b></p>
+  <p class="mut" style="margin:0">{% if usuario.papel == 'admin' %}Aperte o botão <b>Gerar relatório</b> para montar. Ele usa os dados até segunda {{ corte }}h00, confere tudo 3 vezes e só então aparece aqui.{% else %}O administrador ainda não gerou o relatório desta semana.{% endif %}</p></div>
+{% else %}
+<div class="rel">
+<div class="card reveal">
+  <div class="mut peq">Gerado em {{ local(rel.gerado_em, '%d/%m/%Y %H:%M') }} · dados congelados na segunda {{ corte }}h00{% if rel.foto.em %} (leitura de {{ local(rel.foto.em, '%d/%m %H:%M') }}){% endif %}</div>
+  <div class="peq ok" style="margin-top:4px">✔ Verificado: montado {{ rel.verificacao.passagens }} vezes, passagens idênticas e {{ rel.verificacao.checagens|length }} conferências aprovadas.</div>
+  {% if rel.foto.sem_foto %}<div class="peq" style="margin-top:4px;color:#ffc857">Esta semana não tinha a foto de segunda {{ corte }}h00 (recurso novo): os números são os da leitura acima. A partir da próxima segunda o corte é exato.</div>{% endif %}
+</div>
+
+<h2 class="reveal">Visão geral dos perfis</h2>
+<div class="card reveal" style="overflow-x:auto"><table>
+  <tr><th>Perfil</th><th class="n">Vídeos novos</th><th class="n">Views (semana)</th><th class="n">Curtidas (semana)</th><th class="n">Views (total)</th><th class="n">Curtidas (total)</th><th class="n">Stories</th><th class="n">Vendas</th><th class="n">Faturamento</th></tr>
+  {% for p in v.perfis %}<tr><td>{{ p.nome }} ({{ p.cupom }})</td><td class="n">{{ p.novos }}</td><td class="n">{{ fmt(p.views_sem) }}</td><td class="n">{{ fmt(p.curtidas_sem) }}</td><td class="n">{{ fmt(p.views) }}</td><td class="n">{{ fmt(p.curtidas) }}</td><td class="n">{{ p.stories }}</td><td class="n">{{ p.vendas }}</td><td class="n">{{ brl(p.bruto) }}</td></tr>{% endfor %}
+</table></div>
+
+<h2 class="reveal">Por rede <span class="mut peq">(vídeos, sem stories)</span></h2>
+<div class="card reveal" style="overflow-x:auto"><table>
+  <tr><th>Rede</th><th class="n">Posts</th><th class="n">Views (semana)</th><th class="n">Curtidas (semana)</th><th class="n">Views (total)</th><th class="n">Curtidas (total)</th><th class="n">Comentários</th><th class="n">Compart.</th><th class="n">Engaj. %</th></tr>
+  {% for r in v.redes %}<tr><td>{{ r.nome }}</td><td class="n">{{ r.posts }}</td><td class="n">{{ fmt(r.views_sem) }}</td><td class="n">{{ fmt(r.curtidas_sem) }}</td><td class="n">{{ fmt(r.views) }}</td><td class="n">{{ fmt(r.curtidas) }}</td><td class="n">{{ fmt(r.comentarios) }}</td><td class="n">{{ fmt(r.compart) }}</td><td class="n">{{ fmt(r.eng, 1) if r.eng is not none else '–' }}</td></tr>{% endfor %}
+</table></div>
+
+{% for p in rel.projetos %}
+<h2 class="reveal"><span style="background:{{ PROJETOS[p.p].cor }};display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px"></span>{{ p.nome }} <span class="mut peq">{{ p.cupom }}</span></h2>
+<div class="card reveal">
+  <div class="peq mut" style="margin-bottom:8px">Vendas na semana: <b>{{ p.vendas.qtd }}</b> ({{ brl(p.vendas.bruto) }})</div>
+  <div style="overflow-x:auto"><table>
+    <tr><th>Rede</th><th class="n">Posts</th><th class="n">Views (semana)</th><th class="n">Curtidas (semana)</th><th class="n">Views (total)</th><th class="n">Alcance</th><th class="n">Curtidas (total)</th><th class="n">Coment.</th><th class="n">Compart.</th><th class="n">Salvos</th><th class="n">Engaj. %</th></tr>
+    {% for r in REDES %}{% set x = p.redes[r] %}<tr><td>{{ REDE_NOME[r] }}</td><td class="n">{{ x.posts }}</td><td class="n">{{ fmt(x.views_sem) }}</td><td class="n">{{ fmt(x.curtidas_sem) }}</td><td class="n">{{ fmt(x.views) }}</td><td class="n">{{ fmt(x.alcance) }}</td><td class="n">{{ fmt(x.curtidas) }}</td><td class="n">{{ fmt(x.comentarios) }}</td><td class="n">{{ fmt(x.compart) }}</td><td class="n">{{ fmt(x.salvos) }}</td><td class="n">{{ fmt(x.eng, 1) if x.eng is not none else '–' }}</td></tr>{% endfor %}
+  </table></div>
+
+  <h3>Vídeos <span class="mut peq">({{ p.videos|length }}) · toque no título para abrir</span></h3>
+  {% if not p.videos %}<p class="mut">Nenhum vídeo publicado ainda.</p>{% endif %}
+  {% for vd in p.videos|reverse %}
+  <details class="vid">
+    <summary><span class="tit">{{ vd.titulo }}{% if vd.nova %}<span class="tag">novo na semana</span>{% endif %}</span>
+      <span class="mut peq" style="white-space:nowrap">{{ fmt(vd.redes.values()|map(attribute='views')|select|sum) }} views</span></summary>
+    <div class="corpo-v">
+      {% for r in REDES %}{% if r in vd.redes %}{% set x = vd.redes[r] %}
+      <details class="red">
+        <summary><span>{{ REDE_NOME[r] }}{% if x.aguardando %} <span class="mut peq">· aguardando Buffer</span>{% endif %}</span>
+          <span class="mut peq">{{ fmt(x.views) }} views{% if x.ganho_views is not none %} · +{{ fmt(x.ganho_views) }} na semana{% endif %}</span></summary>
+        <div class="grade-m">
+          <div><b>{{ fmt(x.views) }}</b><small>views</small></div>
+          <div><b>{{ fmt(x.ganho_views) }}</b><small>views na semana</small></div>
+          <div><b>{{ fmt(x.alcance) }}</b><small>alcance</small></div>
+          <div><b>{{ fmt(x.curtidas) }}</b><small>curtidas</small></div>
+          <div><b>{{ fmt(x.ganho_curtidas) }}</b><small>curtidas na semana</small></div>
+          <div><b>{{ fmt(x.comentarios) }}</b><small>comentários</small></div>
+          <div><b>{{ fmt(x.compart) }}</b><small>compartilhamentos</small></div>
+          <div><b>{{ fmt(x.salvos) }}</b><small>salvos</small></div>
+          <div><b>{{ (fmt(x.eng, 1) ~ '%') if x.eng is not none else '–' }}</b><small>engajamento</small></div>
+          <div><b>{{ fmt(x.media, 1) if x.media is not none else '–' }}</b><small>assistido médio (s)</small></div>
+          <div><b>{{ fmt(x.tempo, 1) if x.tempo is not none else '–' }}</b><small>assistido total (min)</small></div>
+        </div>
+        {% if x.link %}<div class="peq mut" style="padding:0 12px 10px;word-break:break-all">{{ x.link }}</div>{% endif %}
+      </details>
+      {% endif %}{% endfor %}
+
+      <h3 style="margin-top:14px">Gancho, desenvolvimento e fechamento</h3>
+      {% if vd.estrutura %}
+      <div class="estr">
+        <div><b>Gancho (0–3 s)</b>{{ vd.estrutura.gancho or '–' }}</div>
+        <div><b>Desenvolvimento</b>{{ vd.estrutura.desenvolvimento or '–' }}</div>
+        <div><b>Fechamento</b>{{ vd.estrutura.fechamento or '–' }}</div>
+      </div>
+      {% if vd.estrutura.duracao_s %}<div class="peq mut">Duração: {{ fmt(vd.estrutura.duracao_s, 1) }} s</div>{% endif %}
+      {% else %}
+      <p class="mut peq" style="margin:4px 0">Ainda não enviados para este vídeo. No PC, rode <code>python -m postflow coletar</code> e depois <code>python -m postflow publicar-insights</code>; o texto de cada parte aparece no próximo relatório. A leitura de retenção abaixo já usa o tempo assistido da Buffer.</p>
+      {% endif %}
+      <h3 style="margin-top:14px">Insights do vídeo</h3>
+      <ul>{% for t in vd.insights %}<li>{{ t }}</li>{% endfor %}</ul>
+    </div>
+  </details>
+  {% endfor %}
+
+  <div class="caixa-st">
+    <h3 style="margin:0 0 6px">Stories <span class="mut peq">(Instagram e TikTok · não contam como posts)</span></h3>
+    {% if not p.stories %}<p class="mut peq" style="margin:0">Nenhum story na semana.</p>{% endif %}
+    {% for rede, o in st(p).items() %}
+      <div style="margin:6px 0"><b>{{ REDE_NOME.get(rede, rede) }}</b> · {{ o.qtd }} story(ies)
+        <div class="mut peq">{% for nome, val in o.metricas.items() %}{{ nome }} {{ fmt(val) }}{{ ' · ' if not loop.last }}{% endfor %}{% if not o.metricas %}sem métricas{% endif %}</div></div>
+    {% endfor %}
+    {% for s in p.stories %}<div class="peq mut">{{ REDE_NOME.get(s.rede, s.rede) }} · {{ local(s.quando, '%d/%m %H:%M') }}{% if s.metricas.get('Views') is not none %} · {{ fmt(s.metricas.get('Views')) }} views{% endif %}</div>{% endfor %}
+  </div>
+
+  {% if p.insight %}<h3>Leitura qualitativa da revisão semanal <span class="mut peq">{{ p.insight_semana or '' }}</span></h3>
+  <div class="md">{{ p.insight|md|safe }}</div>{% endif %}
+</div>
+{% endfor %}
+
+<h2 class="reveal">Resumo e análise final</h2>
+<div class="card reveal md">{% for t in v.analise %}{{ ('- ' ~ t)|md|safe }}{% endfor %}</div>
+</div>
+{% endif %}
+{% endblock %}
+{% extends "base.html" %}
+{% from "_ic.html" import ic %}
+{% block titulo %}Relatório semanal{% endblock %}
+{% block corpo %}
 <div class="topo reveal"><div><div class="sobre">Toda segunda, às {{ proximo }}h</div><h1>Relatório semanal</h1>
   <div class="mut peq">Insights e analytics de cada vídeo (Instagram e TikTok pela Buffer, YouTube pela API), com o ganho da semana e um resumo no final.</div></div>
   {% if usuario.papel == 'admin' %}<div style="display:flex;gap:8px;flex-wrap:wrap">
