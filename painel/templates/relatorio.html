@@ -52,6 +52,7 @@
   <div class="mut peq">Gerado em {{ local(rel.gerado_em, '%d/%m/%Y %H:%M') }} · dados congelados na segunda {{ corte }}h00{% if rel.foto.em %} (leitura de {{ local(rel.foto.em, '%d/%m %H:%M') }}){% endif %}</div>
   <div class="peq ok" style="margin-top:4px">✔ Verificado: montado {{ rel.verificacao.passagens }} vezes, passagens idênticas e {{ rel.verificacao.checagens|length }} conferências aprovadas.</div>
   {% if rel.foto.sem_foto %}<div class="peq" style="margin-top:4px;color:#ffc857">Esta semana não tinha a foto de segunda {{ corte }}h00 (recurso novo): os números são os da leitura acima. A partir da próxima segunda o corte é exato.</div>{% endif %}
+  {% if rel.desde and rel.desde > rel.ini[:10] %}<div class="peq" style="margin-top:4px;color:#ffc857">Dados parciais: o app só tem leituras a partir de {{ rel.desde[8:10] }}/{{ rel.desde[5:7] }}; o relatório mostra tudo o que foi medido de {{ rel.desde[8:10] }}/{{ rel.desde[5:7] }} até {{ rel.fim[8:10] }}/{{ rel.fim[5:7] }}.</div>{% endif %}
 </div>
 
 <h2 class="reveal">Visão geral dos perfis</h2>
