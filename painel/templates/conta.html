@@ -6,7 +6,7 @@
   <div class="mut peq">Usuário: {{ uid }}{% if usuario.papel != 'admin' %} · vê: {% for p in meus %}{{ PROJETOS[p].nome }}{{ ', ' if not loop.last }}{% endfor %}{% endif %}</div></div></div>
 <div class="grade g2">
   <div class="card reveal"><h2>Notificações e app</h2>
-    <p class="mut peq">Receba um aviso a cada vídeo publicado e a cada venda pelo cupom. No iPhone, primeiro adicione o app à Tela de Início (Compartilhar › Adicionar à Tela de Início) e abra por lá.</p>
+    <p class="mut peq">Receba um aviso a cada vídeo publicado e a cada venda. No iPhone, primeiro adicione o app à Tela de Início (Compartilhar › Adicionar à Tela de Início) e abra por lá.</p>
     <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:14px">
       <button class="btn" data-push>Ativar notificações</button>
       <button class="btn ghost" data-instalar>{{ ic('baixar') }}Instalar app</button>
