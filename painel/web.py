@@ -1,4 +1,4 @@
-"""Auditoria - Fabrica de Reels IA: analytics, vendas por cupom, insights, avisos e contas."""
+"""Auditoria - Fabrica de Reels IA: analytics, vendas (com order bumps), insights, avisos e contas."""
 import hashlib
 import hmac
 import json
@@ -18,7 +18,7 @@ from flask import (Flask, abort, flash, g, jsonify, redirect, render_template, r
 
 from . import contas, fontes, push, relatorio, store, sync
 from .metricas import COLUNAS, HIST, REDES_BUFFER, SOMA, do_post, norm  # noqa: F401
-from .config import (APP_NOME, PROJETOS, REDE_COR, REDE_NOME, REDES, SITE_VENDAS, TZ, env)
+from .config import (APP_NOME, PRODUTOS, PROJETOS, REDE_COR, REDE_NOME, REDES, SITE_VENDAS, TZ, env)
 
 logging.basicConfig(level=logging.INFO)
 app = Flask(__name__)
@@ -49,7 +49,7 @@ def brl(centavos):
     return "R$ " + num((centavos or 0) / 100, 2)
 
 
-app.jinja_env.globals.update(PROJETOS=PROJETOS, REDES=REDES, REDE_NOME=REDE_NOME, REDE_COR=REDE_COR,
+app.jinja_env.globals.update(PROJETOS=PROJETOS, PRODUTOS=PRODUTOS, REDES=REDES, REDE_NOME=REDE_NOME, REDE_COR=REDE_COR,
                              STATUS=STATUS, VENDA_STATUS=VENDA_STATUS, COLUNAS=COLUNAS, APP_NOME=APP_NOME,
                              local=local, num=num, brl=brl, SITE_VENDAS=SITE_VENDAS, yt_intervalo=sync.yt_intervalo,
                              tt_intervalo=sync.tt_intervalo)
@@ -192,7 +192,23 @@ def dados_projeto(p, fonte=None, ref=None):
             "proximo": proximo, "atualizado": salvo.get("atualizado"), "erro": salvo.get("erro")}
 
 
-def dados_vendas(projs, dias=30):
+def _somar_itens(produtos, v):
+    """Soma a venda por produto. O principal e cada order bump contam no faturamento.
+
+    Sem os itens (venda antiga), vale o produto e o total. Valor desconhecido de um item usa o preco
+    do catalogo; o total da venda (bruto) nunca muda, entao o faturamento geral inclui os bumps."""
+    itens = v.get("itens") or [{"nome": v.get("produto"), "chave": fontes.produto_chave(v.get("produto")),
+                                "valor": v.get("bruto")}]
+    for it in itens:
+        k = it.get("chave") if it.get("chave") in produtos else "outro"
+        valor = it.get("valor")
+        if valor is None:
+            valor = (PRODUTOS.get(k) or {}).get("preco") or 0
+        produtos[k]["qtd"] += 1
+        produtos[k]["bruto"] += valor
+
+
+def dados_vendas(projs, dias=30, sem=False):
     vendas = store.get("vendas", {}) or {}
     inicio = (sync.agora() - timedelta(days=dias - 1)).astimezone(TZ).date()
     por_dia = {(inicio + timedelta(days=i)).isoformat(): defaultdict(int) for i in range(dias)}
@@ -200,6 +216,7 @@ def dados_vendas(projs, dias=30):
                "qtd_dia": 0, "bruto_dia": 0, "qtd_sem": 0, "bruto_sem": 0} for p in list(projs) + [None]}
     hoje_l = sync.agora().astimezone(TZ).date()
     lista = []
+    produtos = {k: {"qtd": 0, "bruto": 0} for k in list(PRODUTOS) + ["outro"]}
     for oid, v in vendas.items():
         p = v.get("proj")
         if p not in res:
@@ -210,6 +227,8 @@ def dados_vendas(projs, dias=30):
             res[p]["qtd"] += 1
             res[p]["bruto"] += v.get("bruto") or 0
             res[p]["liquido"] += v.get("liquido") or 0
+            if p in projs or sem:
+                _somar_itens(produtos, v)
             if d:
                 dia = d.astimezone(TZ).date().isoformat()
                 if dia in por_dia:
@@ -226,7 +245,7 @@ def dados_vendas(projs, dias=30):
         lista.append({**v, "id": oid, "quando": d})
     lista.sort(key=lambda v: v["quando"] or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
     serie = [{"dia": k, **{p: c.get(p, 0) for p in list(projs) + ["sem"]}} for k, c in por_dia.items()]
-    return {"res": res, "lista": lista, "serie": serie}
+    return {"res": res, "lista": lista, "serie": serie, "produtos": produtos}
 
 
 def dados_evolucao(projs):
@@ -391,24 +410,24 @@ def inicio():
     if len(meus) == 1:
         return redirect(url_for("projeto", p=meus[0]))
     dp = {p: dados_projeto(p) for p in meus}
-    vd = dados_vendas(meus)
+    vd = dados_vendas(meus, sem=g.u["papel"] == "admin")
     total = {"views": sum(d["geral"]["views"] for d in dp.values()),
              "posts": sum(d["cont"].get("sent", 0) for d in dp.values()),
              "vendas": sum(r["qtd"] for r in vd["res"].values()),
              "bruto": sum(r["bruto"] for r in vd["res"].values()),
-             "cupom": sum(r["qtd"] for k, r in vd["res"].items() if k),
-             "sem_cupom": vd["res"][None]["qtd"] if g.u["papel"] == "admin" else 0,
+             "com_perfil": sum(r["qtd"] for k, r in vd["res"].items() if k),
+             "sem_perfil": vd["res"][None]["qtd"] if g.u["papel"] == "admin" else 0,
              "bruto_dia": sum(r["bruto_dia"] for r in vd["res"].values()),
              "bruto_sem": sum(r["bruto_sem"] for r in vd["res"].values()),
              "qtd_dia": sum(r["qtd_dia"] for r in vd["res"].values()),
              "qtd_sem": sum(r["qtd_sem"] for r in vd["res"].values())}
     graf = {
         "views": [{"label": PROJETOS[p]["nome"], "value": dp[p]["geral"]["views"], "color": PROJETOS[p]["cor"]} for p in meus],
-        "vendas": [{"label": f"{PROJETOS[p]['nome']} · {PROJETOS[p]['cupom']}", "value": vd["res"][p]["qtd"],
+        "vendas": [{"label": f"{PROJETOS[p]['nome']} · {PROJETOS[p]['tag']}", "value": vd["res"][p]["qtd"],
                     "color": PROJETOS[p]["cor"], "extra": brl(vd["res"][p]["bruto"])} for p in meus],
         "serie": vd["serie"],
         "series": [{"key": p, "label": PROJETOS[p]["nome"], "color": PROJETOS[p]["cor"]} for p in meus]
-                  + ([{"key": "sem", "label": "Sem cupom", "color": "#7d84a8"}] if g.u["papel"] == "admin" else []),
+                  + ([{"key": "sem", "label": "Sem perfil", "color": "#7d84a8"}] if g.u["papel"] == "admin" else []),
         "evo": dados_evolucao(meus),
         "redes": [{"key": r, "label": REDE_NOME[r], "color": REDE_COR[r]} for r in REDES],
     }
@@ -431,7 +450,7 @@ def projeto(p):
         "porRede": {k: [{"label": REDE_NOME[r], "value": d["tot"][r].get(k) or 0, "color": REDE_COR[r]} for r in REDES]
                     for k in ("views", "curtidas", "compart", "comentarios")},
         "serie": vd["serie"],
-        "series": [{"key": p, "label": f"Vendas {PROJETOS[p]['cupom']}", "color": PROJETOS[p]["cor"]}],
+        "series": [{"key": p, "label": f"Vendas {PROJETOS[p]['tag']}", "color": PROJETOS[p]["cor"]}],
         "evo": dados_evolucao([p]),
     }
     rs = resumo_redes(graf["evo"], {p: d})
@@ -443,7 +462,7 @@ def projeto(p):
 @login_req
 def vendas():
     meus = contas.visiveis(g.u)
-    vd = dados_vendas(meus, dias=30)
+    vd = dados_vendas(meus, dias=30, sem=g.u["papel"] == "admin")
     lista = [v for v in vd["lista"] if v.get("proj") in meus or (g.u["papel"] == "admin" and not v.get("proj"))]
     return render_template("vendas.html", vd=vd, lista=lista[:300], meus=meus)
 
@@ -747,7 +766,7 @@ def api_analise():
 def manifest():
     m = {"name": APP_NOME, "short_name": "Auditoria", "start_url": "/", "scope": "/", "display": "standalone",
          "background_color": "#12162a", "theme_color": "#12162a", "lang": "pt-BR",
-         "description": "Analytics, vendas por cupom e insights dos 5 perfis da Fábrica de Reels IA.",
+         "description": "Analytics, vendas e insights dos 5 perfis da Fábrica de Reels IA.",
          "icons": [{"src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
                    {"src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
                    {"src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}]}
