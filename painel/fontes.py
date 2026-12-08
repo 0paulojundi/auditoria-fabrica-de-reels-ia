@@ -2,12 +2,13 @@
 import json
 import re
 import time
+import unicodedata
 from datetime import datetime, timedelta, timezone
 
 import requests
 
 from . import store
-from .config import CUPOM_PROJ, PROJETOS, env
+from .config import PRODUTOS, PROJETOS, TAG_PROJ, env
 
 # ------------------------------------------------------------------ Buffer
 BUFFER_API = "https://api.buffer.com"
@@ -348,7 +349,6 @@ def buffer_posts(proj):
 KIWIFY_API = "https://public-api.kiwify.com/v1"
 CHAVES_RASTREIO = ("sck", "src", "utm_source", "utm_campaign", "utm_content", "utm_medium",
                    "utm_term", "s1", "s2", "s3")
-PALAVRAS_CUPOM = ("coupon", "cupom", "cupon", "discount", "desconto")
 
 
 def kiwify_ok():
@@ -413,35 +413,86 @@ def kiwify_conectar_webhook(url, token):
 
 
 def atribuir(obj):
-    """Descobre o perfil da venda. Retorna (projeto, cupom, origem) ou (None, None, None).
+    """Descobre o perfil da venda pelo link de rastreio. Retorna (projeto, tag, origem) ou (None, None, None).
 
-    1) qualquer campo com 'coupon/cupom/discount' no nome cujo valor seja um dos cupons;
-    2) parametros de rastreio (sck, utm_*, src...) iguais a um dos cupons
-       (o site de vendas repassa ?sck=COMO etc. para o checkout).
+    O site de vendas repassa ?sck=COMO (ou utm_*, src...) para o checkout; a Kiwify guarda esse
+    parametro na venda. Nao ha cupom de desconto: so o link identifica o perfil.
     """
     achados = []
 
-    def andar(o, chave="", caminho=""):
+    def andar(o, chave=""):
         if isinstance(o, dict):
             for k, v in o.items():
-                andar(v, str(k), f"{caminho}.{k}".lower())
+                andar(v, str(k))
         elif isinstance(o, list):
             for v in o:
-                andar(v, chave, caminho)
+                andar(v, chave)
         elif isinstance(o, str):
             k = chave.lower()
             val = o.strip().upper()
-            if val in CUPOM_PROJ:
-                if any(p in caminho for p in PALAVRAS_CUPOM):
-                    achados.append((0, CUPOM_PROJ[val], val, "cupom"))
-                elif k in CHAVES_RASTREIO:
-                    achados.append((1, CUPOM_PROJ[val], val, f"link ({k})"))
+            if val in TAG_PROJ and k in CHAVES_RASTREIO:
+                achados.append((TAG_PROJ[val], val, f"link ({k})"))
     andar(obj)
-    if not achados:
-        return None, None, None
-    achados.sort()
-    _, proj, cupom, origem = achados[0]
-    return proj, cupom, origem
+    return achados[0] if achados else (None, None, None)
+
+
+def _sem_acento(t):
+    t = unicodedata.normalize("NFD", str(t or "").lower())
+    return "".join(c for c in t if unicodedata.category(c) != "Mn")
+
+
+def produto_chave(nome):
+    """Reconhece o produto do catalogo pelo nome na Kiwify. Retorna a chave ou 'outro'."""
+    n = _sem_acento(nome)
+    for k, p in PRODUTOS.items():
+        if any(c in n for c in p["chaves"]):
+            return k
+    return "outro"
+
+
+def _centavos(d, *nomes):
+    for n in nomes:
+        v = d.get(n)
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            return int(v)
+        if isinstance(v, str) and v.strip().isdigit():
+            return int(v.strip())
+    return None
+
+
+def itens_venda(v):
+    """Separa a venda em itens: o produto principal e os order bumps (se a Kiwify os informar).
+
+    Retorna [{"nome", "chave", "valor"}] com valor em centavos (None = desconhecido). O total da
+    venda (charge_amount) ja inclui os bumps; o principal fica com o que sobra.
+    """
+    total = (v.get("payment") or {}).get("charge_amount")
+    principal = (v.get("product") or {}).get("name") or (v.get("Product") or {}).get("product_name") or ""
+    extras = []
+
+    def andar(o, chave=""):
+        if isinstance(o, dict):
+            for k, val in o.items():
+                if "bump" in str(k).lower():
+                    for it in (val if isinstance(val, list) else [val]):
+                        if isinstance(it, dict):
+                            prod = it.get("product") if isinstance(it.get("product"), dict) else {}
+                            nome = it.get("name") or it.get("product_name") or it.get("title") or prod.get("name")
+                            if nome:
+                                extras.append({"nome": nome, "valor": _centavos(
+                                    it, "price", "amount", "charge_amount", "value", "total", "product_price")})
+                else:
+                    andar(val, str(k))
+        elif isinstance(o, list):
+            for x in o:
+                andar(x, chave)
+    andar(v)
+    soma = sum(e["valor"] or 0 for e in extras)
+    itens = [{"nome": principal, "valor": (total - soma) if isinstance(total, (int, float)) else None}]
+    itens += extras
+    for it in itens:
+        it["chave"] = produto_chave(it["nome"])
+    return itens
 
 
 def campos(obj, prefixo=""):
