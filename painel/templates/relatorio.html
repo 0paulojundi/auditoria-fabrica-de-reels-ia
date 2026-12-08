@@ -58,7 +58,7 @@
 <h2 class="reveal">Visão geral dos perfis</h2>
 <div class="card reveal" style="overflow-x:auto"><table>
   <tr><th>Perfil</th><th class="n">Vídeos novos</th><th class="n">Views (semana)</th><th class="n">Curtidas (semana)</th><th class="n">Views (total)</th><th class="n">Curtidas (total)</th><th class="n">Stories</th><th class="n">Vendas</th><th class="n">Faturamento</th></tr>
-  {% for p in v.perfis %}<tr><td>{{ p.nome }} ({{ p.cupom }})</td><td class="n">{{ p.novos }}</td><td class="n">{{ fmt(p.views_sem) }}</td><td class="n">{{ fmt(p.curtidas_sem) }}</td><td class="n">{{ fmt(p.views) }}</td><td class="n">{{ fmt(p.curtidas) }}</td><td class="n">{{ p.stories }}</td><td class="n">{{ p.vendas }}</td><td class="n">{{ brl(p.bruto) }}</td></tr>{% endfor %}
+  {% for p in v.perfis %}<tr><td>{{ p.nome }} ({{ p.tag }})</td><td class="n">{{ p.novos }}</td><td class="n">{{ fmt(p.views_sem) }}</td><td class="n">{{ fmt(p.curtidas_sem) }}</td><td class="n">{{ fmt(p.views) }}</td><td class="n">{{ fmt(p.curtidas) }}</td><td class="n">{{ p.stories }}</td><td class="n">{{ p.vendas }}</td><td class="n">{{ brl(p.bruto) }}</td></tr>{% endfor %}
 </table></div>
 
 <h2 class="reveal">Por rede <span class="mut peq">(vídeos, sem stories)</span></h2>
@@ -68,7 +68,7 @@
 </table></div>
 
 {% for p in rel.projetos %}
-<h2 class="reveal"><span style="background:{{ PROJETOS[p.p].cor }};display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px"></span>{{ p.nome }} <span class="mut peq">{{ p.cupom }}</span></h2>
+<h2 class="reveal"><span style="background:{{ PROJETOS[p.p].cor }};display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px"></span>{{ p.nome }} <span class="mut peq">{{ p.tag }}</span></h2>
 <div class="card reveal">
   <div class="peq mut" style="margin-bottom:8px">Vendas na semana: <b>{{ p.vendas.qtd }}</b> ({{ brl(p.vendas.bruto) }})</div>
   <div style="overflow-x:auto"><table>
