@@ -101,25 +101,25 @@ def atualizar_posts(proj):
 # ------------------------------------------------------------------ Kiwify
 def _resumo_venda(v, ant=None):
     pay = v.get("payment") or {}
-    proj, cupom, origem = fontes.atribuir(v)
+    proj, tag, origem = fontes.atribuir(v)
     ant = ant or {}
-    if ant.get("origem") == "cupom":  # cupom vindo do webhook tem prioridade
-        proj, cupom, origem = ant["proj"], ant["cupom"], ant["origem"]
-    elif not proj and ant.get("proj"):
-        proj, cupom, origem = ant["proj"], ant["cupom"], ant["origem"]
-    return {"proj": proj, "cupom": cupom, "origem": origem, "status": v.get("status") or ant.get("status"),
+    if not proj and ant.get("proj"):
+        proj, tag, origem = ant["proj"], ant.get("tag") or ant.get("cupom"), ant.get("origem")
+    itens = fontes.itens_venda(v) if pay else (ant.get("itens") or fontes.itens_venda(v))
+    return {"proj": proj, "tag": tag, "origem": origem, "status": v.get("status") or ant.get("status"),
             "bruto": pay.get("charge_amount", ant.get("bruto")), "liquido": pay.get("net_amount", ant.get("liquido")),
             "data": v.get("approved_date") or v.get("created_at") or ant.get("data"),
             "produto": (v.get("product") or {}).get("name") or ant.get("produto"),
+            "itens": itens or ant.get("itens"),
             "metodo": v.get("payment_method") or ant.get("metodo"), "avisado": ant.get("avisado", False)}
 
 
 def _avisar_venda(oid, r, ant_status):
-    nome = PROJETOS[r["proj"]]["nome"] if r.get("proj") else "Sem cupom"
+    nome = PROJETOS[r["proj"]]["nome"] if r.get("proj") else "Sem perfil"
     valor = f"R$ {r['bruto'] / 100:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".") if r.get("bruto") else ""
     if r["status"] in VENDIDO and not r.get("avisado"):
         r["avisado"] = True
-        novo_evento("venda", r.get("proj"), f"Venda! {nome}" + (f" ({r['cupom']})" if r.get("cupom") else ""),
+        novo_evento("venda", r.get("proj"), f"Venda! {nome}" + (f" ({r['tag']})" if r.get("tag") else ""),
                     f"{r.get('produto') or 'Produto'} · {valor}")
     elif r["status"] in ESTORNO and ant_status in VENDIDO:
         novo_evento("reembolso", r.get("proj"), f"Reembolso: {nome}", f"{r.get('produto') or 'Produto'} · {valor}")
@@ -158,25 +158,29 @@ def receber_webhook(payload):
         return
     vendas = store.get("vendas", {})
     ant = vendas.get(oid)
-    proj, cupom, origem = fontes.atribuir(payload)
+    proj, tag, origem = fontes.atribuir(payload)
     base = dict(ant or {})
-    if proj and (origem == "cupom" or not base.get("proj")):
-        base.update(proj=proj, cupom=cupom, origem=origem)
+    if proj and not base.get("proj"):
+        base.update(proj=proj, tag=tag, origem=origem)
     base["status"] = payload.get("order_status") or base.get("status")
     try:
         completa = fontes.kiwify_venda(oid)
         r = _resumo_venda(completa, base)
     except Exception:
         log.exception("nao consegui buscar a venda %s", oid)
-        r = _resumo_venda({"status": base.get("status"), "product": payload.get("Product") or {}}, base)
+        prod = payload.get("Product") or {}
+        r = _resumo_venda({**payload, "status": base.get("status"),
+                           "product": {"name": prod.get("product_name") or prod.get("name")}}, base)
     if payload.get("order_status"):
         r["status"] = payload["order_status"]
     _avisar_venda(oid, r, (ant or {}).get("status"))
     vendas[oid] = r
     store.put("vendas", vendas)
     diag = store.get("kiwify_diag", {})
-    diag.update(ultimo_webhook=agora().isoformat(), campos=sorted(fontes.campos(payload))[:200],
-                tem_cupom=any(p in c.lower() for c in fontes.campos(payload) for p in fontes.PALAVRAS_CUPOM))
+    campos = fontes.campos(payload)
+    diag.update(ultimo_webhook=agora().isoformat(), campos=sorted(campos)[:200],
+                tem_rastreio=any(c.split(".")[-1].lower() in fontes.CHAVES_RASTREIO for c in campos),
+                tem_bump=any("bump" in c.lower() for c in campos))
     store.put("kiwify_diag", diag)
 
 
