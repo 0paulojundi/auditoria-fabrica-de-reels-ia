@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import secrets
+import sys
 import time
 import unicodedata
 from collections import defaultdict
@@ -120,23 +121,39 @@ def _bate(token_env, recebido):
 
 
 # ------------------------------------------------------------------ dados
-def dados_projeto(p):
-    salvo = store.get(f"posts:{p}", {}) or {}
+def dados_projeto(p, fonte=None, ref=None):
+    """Numeros de um perfil. `fonte` = foto congelada (posts, yt, ig, tt) para o relatorio; `ref` = "agora" da foto.
+    Stories ficam fora de videos/totais/contagens e vao para a lista propria `stories`."""
+    agora_ = ref or sync.agora()
+    if fonte:
+        salvo = {"posts": (fonte.get("posts") or {}).get(p, {}) or {}}
+    else:
+        salvo = store.get(f"posts:{p}", {}) or {}
     posts = salvo.get("posts", {})
     videos = {}
     tot = {r: defaultdict(float) for r in REDES}
     eng, media = defaultdict(list), defaultdict(list)
     cont = defaultdict(int)
     proximo = None
-    yt = (store.get("yt_vivo", {}) or {}).get("dados") or {}
-    ig = sync.ig_dados()
-    tt = sync.tt_dados()
+    if fonte:
+        yt, ig, tt = fonte.get("yt") or {}, fonte.get("ig") or {}, fonte.get("tt") or {}
+    else:
+        yt = (store.get("yt_vivo", {}) or {}).get("dados") or {}
+        ig = sync.ig_dados()
+        tt = sync.tt_dados()
+    stories, n_posts = [], 0
     for pid, i in posts.items():
+        if i.get("tipo") == "story":
+            if i.get("status") == "sent":
+                stories.append({"id": pid, "rede": i.get("rede"), "quando": sync.iso(i.get("sentAt") or i.get("dueAt")),
+                                "link": i.get("link"), "metricas": i.get("metricas") or {}, "m": norm(i.get("metricas"))})
+            continue
+        n_posts += 1
         m, ao_vivo = do_post(i, yt, ig, p, tt)  # YouTube: numeros ao vivo no lugar dos da Buffer (1x/dia)
         quando = sync.iso(i.get("sentAt") or i.get("dueAt"))
         if ao_vivo:
             i = {**i, "ao_vivo": True}
-        elif i.get("status") == "sent" and quando and sync.agora() - quando < timedelta(hours=48) \
+        elif i.get("status") == "sent" and quando and agora_ - quando < timedelta(hours=48) \
                 and not any(isinstance(x, (int, float)) and x for x in m.values()):
             # a Buffer so mede ~1x por dia: zero logo apos o post quer dizer "ainda nao medido", nao zero views
             i = {**i, "aguardando": True}
@@ -144,7 +161,8 @@ def dados_projeto(p):
         v = videos.setdefault(chave, {"titulo": chave, "redes": {}, "quando": quando, "views": 0})
         if quando and (v["quando"] is None or quando < v["quando"]):
             v["quando"] = quando
-        v["redes"][i["rede"]] = {**i, "m": m}
+        v["redes"][i["rede"]] = {**i, "m": m, "pid": pid}
+        v.setdefault("ids", []).append(pid)
         cont[i["status"]] += 1
         if i["status"] == "sent":
             cont["sent_" + i["rede"]] += 1
@@ -156,7 +174,7 @@ def dados_projeto(p):
                 eng[i["rede"]].append(m["eng"])
             if isinstance(m.get("media"), (int, float)) and m.get("views"):
                 media[i["rede"]].append(m["media"])
-        elif i["status"] == "scheduled" and quando and quando > sync.agora():
+        elif i["status"] == "scheduled" and quando and quando > agora_:
             if proximo is None or quando < proximo[0]:
                 proximo = (quando, i["titulo"])
     for r in REDES:
@@ -165,11 +183,12 @@ def dados_projeto(p):
     geral = {k: sum(tot[r].get(k, 0) for r in REDES) for k in SOMA}
     todos_eng = [x for r in REDES for x in eng[r]]
     geral["eng"] = round(sum(todos_eng) / len(todos_eng), 2) if todos_eng else None
-    lista = sorted(videos.values(), key=lambda v: v["quando"] or sync.agora())
+    lista = sorted(videos.values(), key=lambda v: v["quando"] or agora_)
     for n, v in enumerate(lista, 1):
         v["n"] = n
         v["publicado"] = any(x["status"] == "sent" for x in v["redes"].values())
-    return {"videos": lista, "tot": tot, "geral": geral, "cont": cont, "total": len(posts),
+    stories.sort(key=lambda s: s["quando"] or agora_)
+    return {"videos": lista, "tot": tot, "geral": geral, "cont": cont, "total": n_posts, "stories": stories,
             "proximo": proximo, "atualizado": salvo.get("atualizado"), "erro": salvo.get("erro")}
 
 
@@ -334,26 +353,6 @@ def insight(p):
     return store.get(f"insights:{p}")
 
 
-def montar_relatorio(ini, fim):
-    """Junta os numeros de todos os perfis para o relatorio semanal (ver relatorio.py)."""
-    vd = dados_vendas(list(PROJETOS), dias=30)
-    projs = []
-    for p in PROJETOS:
-        d = dados_projeto(p)
-        rs = resumo_redes(dados_evolucao([p]), {p: d})
-        projs.append(relatorio.projeto_dados(p, d, rs, relatorio.vendas_da_semana(vd["lista"], p, ini, fim),
-                                             ini, fim, insight(p)))
-    return {"ini": ini.isoformat(), "fim": fim.isoformat(), "gerado_em": sync.agora().isoformat(), "projetos": projs}
-
-
-def garantir_relatorio(forcar=False):
-    try:
-        return relatorio.garantir(montar_relatorio, forcar)
-    except Exception:
-        logging.exception("relatorio falhou")
-        return None
-
-
 # ------------------------------------------------------------------ paginas
 @app.route("/entrar", methods=["GET", "POST"])
 def entrar():
@@ -458,25 +457,43 @@ def avisos():
 @app.route("/relatorio")
 @login_req
 def relatorio_pagina():
-    garantir_relatorio()
-    rels = store.get("relatorios", {}) or {}
+    rels = store.get("relatorios2", {}) or {}
     chaves = sorted(rels, reverse=True)
-    k = request.args.get("s") if request.args.get("s") in rels else (chaves[0] if chaves else None)
-    texto = relatorio.md(rels[k], contas.visiveis(g.u)) if k else ""
-    semanas = [{"k": c, "rot": relatorio.nome_arquivo(date.fromisoformat(rels[c]["ini"]), date.fromisoformat(rels[c]["fim"]))
-                .replace("Relatório dia ", "").replace("-", "/")} for c in chaves]
-    return render_template("relatorio.html", texto=texto, k=k, semanas=semanas,
-                           proximo=relatorio.HORA, rel=rels.get(k))
+    ini, fim = relatorio.janela()
+    atual = relatorio.chave(ini)
+    pedido = request.args.get("s")
+    k = pedido if pedido in rels else (atual if atual in rels else None)   # sem botao apertado, so a mensagem
+    rel = relatorio.filtrar(rels[k], contas.visiveis(g.u)) if k else None
+    semanas = [{"k": c, "rot": relatorio.rotulo(rels[c])} for c in chaves]
+    return render_template("relatorio.html", rel=rel, k=k, semanas=semanas, v=relatorio.visao(rel) if rel else None,
+                           st=relatorio.stories_tot, fmt=relatorio.fmt, brl=relatorio.brl, dm=relatorio.dm,
+                           sem_atual=f"{relatorio.dm(ini)} a {relatorio.dm(fim)}", atual=atual, tem_atual=atual in rels,
+                           corte=sync.CORTE_H)
+
+
+@app.route("/relatorio/gerar", methods=["POST"])
+@admin_req
+def relatorio_gerar():
+    try:
+        k = relatorio.gerar(sys.modules[__name__])
+        flash("Relatório gerado: dados até segunda 8h00, montado e conferido 3 vezes.")
+        return redirect(url_for("relatorio_pagina", s=k))
+    except relatorio.Falha as e:
+        flash(str(e))
+    except Exception:
+        logging.exception("relatorio")
+        flash("Não foi possível gerar o relatório agora. Tente de novo em instantes.")
+    return redirect(url_for("relatorio_pagina"))
 
 
 @app.route("/relatorio/exportar")
 @admin_req
 def relatorio_exportar():
-    rels = store.get("relatorios", {}) or {}
+    rels = store.get("relatorios2", {}) or {}
     k = request.args.get("s")
     if k not in rels:
         abort(404)
-    ini, fim = date.fromisoformat(rels[k]["ini"]), date.fromisoformat(rels[k]["fim"])
+    ini, fim = datetime.fromisoformat(rels[k]["ini"]), datetime.fromisoformat(rels[k]["fim"])
     nome = relatorio.nome_arquivo(ini, fim)
     texto = relatorio.md(rels[k])   # admin: todos os perfis
     if request.args.get("f") == "zip":
@@ -488,14 +505,6 @@ def relatorio_exportar():
         r.headers["Content-Type"] = tipo
     r.headers["Content-Disposition"] = f"attachment; filename=\"{unicodedata.normalize('NFKD', arq).encode('ascii', 'ignore').decode() or 'relatorio'}\"; filename*=UTF-8''{quote(arq)}"
     return r
-
-
-@app.route("/relatorio/gerar", methods=["POST"])
-@admin_req
-def relatorio_gerar():
-    k = garantir_relatorio(forcar=True)
-    flash("Relatório gerado com os números de agora." if k else "Não foi possível gerar o relatório agora.")
-    return redirect(url_for("relatorio_pagina", s=k) if k else url_for("relatorio_pagina"))
 
 
 @app.route("/conta", methods=["GET", "POST"])
@@ -683,9 +692,7 @@ def api_cron():
     auth = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
     if not (_bate("CRON_SECRET", auth) or _bate("CRON_SECRET", request.args.get("key"))):
         abort(401)
-    n = sync.atualizar_tudo(forcar=True)
-    garantir_relatorio()   # segunda, 8h: gera o relatorio da semana (uma vez)
-    return jsonify(avisos=n)
+    return jsonify(avisos=sync.atualizar_tudo(forcar=True))
 
 
 @app.route("/api/kiwify/webhook", methods=["POST"])
@@ -713,6 +720,27 @@ def api_insights():
         abort(400)
     store.put(f"insights:{p}", {"semana": j.get("semana"), "md": j["markdown"][:60000], "em": sync.agora().isoformat()})
     return jsonify(ok=True)
+
+
+@app.route("/api/analise", methods=["POST"])
+def api_analise():
+    """Recebe do PC (postflow publicar-insights) gancho/desenvolvimento/fechamento e duracao de cada video."""
+    if not _bate("SYNC_TOKEN", request.headers.get("Authorization", "").removeprefix("Bearer ").strip()):
+        abort(401)
+    j = request.get_json(silent=True) or {}
+    p = j.get("projeto")
+    if p not in PROJETOS or not isinstance(j.get("videos"), list):
+        abort(400)
+    cur = store.get(f"analise:{p}", {}) or {}
+    vids = cur.get("videos", {})
+    for v in j["videos"][:200]:
+        rec = {"dia": str(v.get("dia") or "")[:20], "duracao_s": v.get("duracao_s") if isinstance(v.get("duracao_s"), (int, float)) else None,
+               "gancho": str(v.get("gancho") or "")[:1500], "desenvolvimento": str(v.get("desenvolvimento") or "")[:4000],
+               "fechamento": str(v.get("fechamento") or "")[:1500], "palavras": [str(x)[:40] for x in (v.get("palavras") or [])[:15]]}
+        for pid in (v.get("post_ids") or [])[:10]:
+            vids[str(pid)] = rec
+    store.put(f"analise:{p}", {"videos": vids, "em": sync.agora().isoformat()})
+    return jsonify(ok=True, videos=len(vids))
 
 
 @app.route("/manifest.webmanifest")
