@@ -18,18 +18,19 @@
       {% if diag.ultimo_webhook %}<span class="selo ok"><i></i>Último webhook {{ local(diag.ultimo_webhook) }}</span>{% endif %}</p>
     <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm" name="acao" value="webhook" {{ 'disabled' if not (st.kiwify and st.webhook_token) }}>Conectar webhook na Kiwify</button></form>
     {% if diag.campos %}
-    <h3 style="margin-top:18px">O webhook traz o cupom?</h3>
-    {% if diag.tem_cupom %}<p class="peq"><span class="selo ok"><i></i>Sim</span> As vendas com cupom são atribuídas automaticamente.</p>
-    {% else %}<p class="peq"><span class="selo erro"><i></i>Não veio campo de cupom</span> Use os links de rastreio abaixo para garantir a atribuição.</p>{% endif %}
+    <h3 style="margin-top:18px">O webhook traz o link de rastreio?</h3>
+    {% if diag.tem_rastreio %}<p class="peq"><span class="selo ok"><i></i>Sim</span> As vendas feitas pelo link de cada perfil são atribuídas automaticamente.</p>
+    {% else %}<p class="peq"><span class="selo erro"><i></i>Não veio rastreio</span> Use os links de rastreio ao lado na bio e nos vídeos para atribuir a venda ao perfil.</p>{% endif %}
+    <p class="peq">{% if diag.tem_bump %}<span class="selo ok"><i></i>Order bump</span> A Kiwify informa os bumps: cada um soma ao seu produto e ao faturamento.{% else %}<span class="selo"><i></i>Order bump</span> Nenhum bump visto no último webhook; o valor pago (que já inclui o bump) conta inteiro no faturamento.{% endif %}</p>
     <details><summary class="peq" style="cursor:pointer;color:var(--yellow)">Campos recebidos ({{ diag.campos|length }})</summary><code class="peq" style="display:block;white-space:pre-wrap;margin-top:8px">{{ diag.campos|join('\n') }}</code></details>
     {% endif %}
   </div>
 
   <div class="card reveal"><div class="cab"><h2>Links de rastreio por perfil</h2></div>
-    <p class="peq mut">A Kiwify não informa o cupom pela API. Para cada venda contar com certeza para o perfil, use este link na bio e nos vídeos de cada perfil. O site de vendas repassa o código para o checkout, e o app reconhece. O cupom continua valendo junto.</p>
+    <p class="peq mut">Não há cupom de desconto. Para cada venda contar para o perfil, use este link na bio e nos vídeos de cada perfil. O site de vendas repassa o código para o checkout, e o app reconhece.</p>
     <div class="tabela-wrap"><table><tbody>{% for p, P in PROJETOS.items() %}
       <tr><td><span class="rede"><i style="background:{{ P.cor }}"></i>{{ P.nome }}</span></td>
-        <td><code style="user-select:all">{{ SITE_VENDAS }}?sck={{ P.cupom }}</code></td></tr>{% endfor %}</tbody></table></div>
+        <td><code style="user-select:all">{{ SITE_VENDAS }}?sck={{ P.tag }}</code></td></tr>{% endfor %}</tbody></table></div>
   </div>
 
   <div class="card reveal"><div class="cab"><h2>Buffer</h2></div>
