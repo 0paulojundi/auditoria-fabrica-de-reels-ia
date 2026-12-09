@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 import requests
 
 from . import store
-from .config import NOME_PROJ, PRODUTOS, PROJETOS, TAG_PROJ, env
+from .config import NOME_PROJ, PERFIL_SEM_NOME, PRODUTOS, PROJETOS, TAG_PROJ, env
 
 # ------------------------------------------------------------------ Buffer
 BUFFER_API = "https://api.buffer.com"
@@ -443,6 +443,8 @@ def atribuir(obj):
         for trecho, proj in NOME_PROJ.items():
             if trecho in dentro:
                 return proj, PROJETOS[proj]["tag"], "produto"
+    elif produto_chave(nome) in ("kit", "automacao"):
+        return PERFIL_SEM_NOME, PROJETOS[PERFIL_SEM_NOME]["tag"], "produto"
     return None, None, None
 
 
