@@ -7,11 +7,11 @@ TZ = ZoneInfo("America/Sao_Paulo")
 
 # Ordem fixa = cor fixa nos graficos (paleta validada para daltonismo no fundo azul-noite).
 PROJETOS = {
-    "aquilo": {"nome": "Como Funciona Aquilo", "tag": "COMO", "site": "https://site-como-funciona-aquilo.vercel.app/", "buffer_env": "BUFFER_KEY_AQUILO", "cor": "#338ced"},
-    "john": {"nome": "John Sofredor", "tag": "SOFREDOR", "site": "https://site-john-sofredor.vercel.app/", "buffer_env": "BUFFER_KEY_JOHN", "cor": "#e76624"},
-    "diario": {"nome": "Diário De Um Claude", "tag": "DIARIO", "site": "https://site-diario-de-um-claude.vercel.app/", "buffer_env": "BUFFER_KEY_DIARIO", "cor": "#00a888"},
-    "chef": {"nome": "Chef Claude", "tag": "CHEF", "site": "https://site-chef-claude.vercel.app/", "buffer_env": "BUFFER_KEY_CHEF", "cor": "#d28e05"},
-    "claude-por-dia": {"nome": "Um Claude Por Dia", "tag": "CLAUDE", "site": "https://site-um-claude-por-dia.vercel.app/", "buffer_env": "BUFFER_KEY_CLAUDE_POR_DIA", "cor": "#e24d8b"},
+    "aquilo": {"nome": "Como Funciona Aquilo", "tag": "COMO", "site": "https://como-funciona-aquilo.vercel.app/", "buffer_env": "BUFFER_KEY_AQUILO", "cor": "#338ced"},
+    "john": {"nome": "John Sofredor", "tag": "SOFREDOR", "site": "https://john-sofredor.vercel.app/", "buffer_env": "BUFFER_KEY_JOHN", "cor": "#e76624"},
+    "diario": {"nome": "Diário De Um Claude", "tag": "DIARIO", "site": "https://diario-de-um-claude.vercel.app/", "buffer_env": "BUFFER_KEY_DIARIO", "cor": "#00a888"},
+    "chef": {"nome": "Chef Claude", "tag": "CHEF", "site": "https://chef-claude.vercel.app/", "buffer_env": "BUFFER_KEY_CHEF", "cor": "#d28e05"},
+    "claude-por-dia": {"nome": "Um Claude Por Dia", "tag": "CLAUDE", "site": "https://um-claude-por-dia.vercel.app/", "buffer_env": "BUFFER_KEY_CLAUDE_POR_DIA", "cor": "#e24d8b"},
 }
 # Codigo de rastreio de cada perfil: vai no link de venda (?sck=COMO) e identifica de qual perfil veio a venda.
 TAG_PROJ = {p["tag"]: k for k, p in PROJETOS.items()}
