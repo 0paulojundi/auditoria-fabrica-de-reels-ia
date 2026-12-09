@@ -17,7 +17,8 @@ PROJETOS = {
 TAG_PROJ = {p["tag"]: k for k, p in PROJETOS.items()}
 
 # Produtos da Kiwify (precos conferidos no painel). Kit e Automacao existem uma vez por perfil, com o perfil
-# entre parenteses no nome (ex.: 'Kit de Criacao de Reels com IA (John Sofredor)'). preco em centavos.
+# entre parenteses no nome (ex.: 'Kit de Criacao de Reels com IA (John Sofredor)'); sem parenteses e o do Um Claude
+# Por Dia. Os bumps existem avulsos (1 e 2) e juntos (1 + 2). preco em centavos.
 # "chaves" sao trechos do nome do produto na Kiwify (sem acento, minusculo) usados para reconhecer cada um.
 # Order bumps entram no faturamento: cada bump vendido soma ao produto dele e ao total da venda.
 PRODUTOS = {
@@ -28,6 +29,10 @@ PRODUTOS = {
                "chaves": ("bump 1 + 2", "ganchos + legendas", "pacote bonus")},
     "bump3": {"nome": "Bump · Planilha de Métricas e Calendário", "preco": 1490, "bump": True,
               "chaves": ("bump 3", "planilha de metricas", "metricas e calendario")},
+    "bump1": {"nome": "Bump 1 · Banco de 100 Ganchos", "preco": 890, "bump": True,
+              "chaves": ("bump 1", "banco de 100 ganchos")},
+    "bump2": {"nome": "Bump 2 · Legendas e Cartelas", "preco": 1290, "bump": True,
+              "chaves": ("bump 2", "legendas e cartelas")},
 }
 
 REDES = ("instagram", "tiktok", "youtube")
@@ -37,6 +42,9 @@ REDE_COR = {"instagram": "#c24fd0", "tiktok": "#139e99", "youtube": "#e0534b"}
 # Trecho do nome do produto na Kiwify (sem acento, minusculo) que identifica o perfil.
 NOME_PROJ = {"diario de um claude": "diario", "john sofredor": "john", "como funciona aquilo": "aquilo",
              "chef claude": "chef", "um claude por dia": "claude-por-dia"}
+
+# Kit e Automacao sem perfil no nome (os originais da Kiwify) sao do Um Claude Por Dia.
+PERFIL_SEM_NOME = "claude-por-dia"
 
 SITE_VENDAS = "https://fabricadereelsia.netlify.app/"
 
