@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 import requests
 
 from . import store
-from .config import PRODUTOS, PROJETOS, TAG_PROJ, env
+from .config import NOME_PROJ, PRODUTOS, PROJETOS, TAG_PROJ, env
 
 # ------------------------------------------------------------------ Buffer
 BUFFER_API = "https://api.buffer.com"
@@ -433,7 +433,17 @@ def atribuir(obj):
             if val in TAG_PROJ and k in CHAVES_RASTREIO:
                 achados.append((TAG_PROJ[val], val, f"link ({k})"))
     andar(obj)
-    return achados[0] if achados else (None, None, None)
+    if achados:
+        return achados[0]
+    # sem link de rastreio: o nome do produto traz o perfil, ex. "Kit de Criacao de Reels com IA (Chef Claude)"
+    nome = _sem_acento((obj.get("product") or {}).get("name") or (obj.get("Product") or {}).get("product_name")
+                       or (obj.get("Product") or {}).get("name"))
+    if "(" in nome:
+        dentro = nome[nome.rindex("(") + 1:].rstrip(") ")
+        for trecho, proj in NOME_PROJ.items():
+            if trecho in dentro:
+                return proj, PROJETOS[proj]["tag"], "produto"
+    return None, None, None
 
 
 def _sem_acento(t):
