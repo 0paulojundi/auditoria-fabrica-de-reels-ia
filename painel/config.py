@@ -16,24 +16,27 @@ PROJETOS = {
 # Codigo de rastreio de cada perfil: vai no link de venda (?sck=COMO) e identifica de qual perfil veio a venda.
 TAG_PROJ = {p["tag"]: k for k, p in PROJETOS.items()}
 
-# Produtos da Kiwify. preco em centavos (None = vale o valor que a Kiwify informar na venda).
+# Produtos da Kiwify (precos conferidos no painel). Kit e Automacao existem uma vez por perfil, com o perfil
+# entre parenteses no nome (ex.: 'Kit de Criacao de Reels com IA (John Sofredor)'). preco em centavos.
 # "chaves" sao trechos do nome do produto na Kiwify (sem acento, minusculo) usados para reconhecer cada um.
 # Order bumps entram no faturamento: cada bump vendido soma ao produto dele e ao total da venda.
 PRODUTOS = {
     "kit": {"nome": "Kit de Criação de Reels com IA", "preco": 2790, "bump": False, "chaves": ("kit de criacao", "kit de cria")},
     "automacao": {"nome": "Automação de Postagem e Monetização", "preco": 3790, "bump": False,
                   "chaves": ("automacao de postagem", "automacao e monetizacao", "postflow")},
-    "bonus": {"nome": "Bump · Pacote Bônus (Ganchos + Legendas)", "preco": None, "bump": True,
-              "chaves": ("pacote bonus", "bonus")},
-    "ganchos": {"nome": "Bump · Banco de 100 Ganchos", "preco": None, "bump": True, "chaves": ("gancho",)},
-    "legendas": {"nome": "Bump · Legendas e Cartelas", "preco": None, "bump": True, "chaves": ("legenda", "cartela")},
-    "metricas": {"nome": "Bump · Métricas e Calendário", "preco": None, "bump": True,
-                 "chaves": ("metrica", "calendario")},
+    "bump12": {"nome": "Bump · Ganchos + Legendas e Cartelas", "preco": 1490, "bump": True,
+               "chaves": ("bump 1 + 2", "ganchos + legendas", "pacote bonus")},
+    "bump3": {"nome": "Bump · Planilha de Métricas e Calendário", "preco": 1490, "bump": True,
+              "chaves": ("bump 3", "planilha de metricas", "metricas e calendario")},
 }
 
 REDES = ("instagram", "tiktok", "youtube")
 REDE_NOME = {"instagram": "Instagram", "tiktok": "TikTok", "youtube": "YouTube"}
 REDE_COR = {"instagram": "#c24fd0", "tiktok": "#139e99", "youtube": "#e0534b"}
+
+# Trecho do nome do produto na Kiwify (sem acento, minusculo) que identifica o perfil.
+NOME_PROJ = {"diario de um claude": "diario", "john sofredor": "john", "como funciona aquilo": "aquilo",
+             "chef claude": "chef", "um claude por dia": "claude-por-dia"}
 
 SITE_VENDAS = "https://fabricadereelsia.netlify.app/"
 
