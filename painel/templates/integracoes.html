@@ -18,9 +18,9 @@
       {% if diag.ultimo_webhook %}<span class="selo ok"><i></i>Último webhook {{ local(diag.ultimo_webhook) }}</span>{% endif %}</p>
     <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm" name="acao" value="webhook" {{ 'disabled' if not (st.kiwify and st.webhook_token) }}>Conectar webhook na Kiwify</button></form>
     {% if diag.campos %}
-    <h3 style="margin-top:18px">O webhook traz o link de rastreio?</h3>
+    <h3 style="margin-top:18px">O webhook traz o rastreio da venda?</h3>
     {% if diag.tem_rastreio %}<p class="peq"><span class="selo ok"><i></i>Sim</span> As vendas feitas pelo link de cada perfil são atribuídas automaticamente.</p>
-    {% else %}<p class="peq"><span class="selo erro"><i></i>Não veio rastreio</span> Use os links de rastreio ao lado na bio e nos vídeos para atribuir a venda ao perfil.</p>{% endif %}
+    {% else %}<p class="peq"><span class="selo erro"><i></i>Não veio rastreio</span> As vendas são atribuídas ao perfil pelo nome do produto na Kiwify.</p>{% endif %}
     <p class="peq">{% if diag.tem_bump %}<span class="selo ok"><i></i>Order bump</span> A Kiwify informa os bumps: cada um soma ao seu produto e ao faturamento.{% else %}<span class="selo"><i></i>Order bump</span> Nenhum bump visto no último webhook; o valor pago (que já inclui o bump) conta inteiro no faturamento.{% endif %}</p>
     <details><summary class="peq" style="cursor:pointer;color:var(--yellow)">Campos recebidos ({{ diag.campos|length }})</summary><code class="peq" style="display:block;white-space:pre-wrap;margin-top:8px">{{ diag.campos|join('\n') }}</code></details>
     {% endif %}
@@ -33,11 +33,11 @@
         <td><a href="{{ P.site }}" target="_blank" rel="noopener">{{ P.site|replace('https://', '')|trim('/') }}</a></td></tr>{% endfor %}</tbody></table></div>
   </div>
 
-  <div class="card reveal"><div class="cab"><h2>Links de rastreio por perfil</h2></div>
-    <p class="peq mut">Não há cupom de desconto. Para cada venda contar para o perfil, use este link na bio e nos vídeos de cada perfil. O site de vendas repassa o código para o checkout, e o app reconhece.</p>
-    <div class="tabela-wrap"><table><tbody>{% for p, P in PROJETOS.items() %}
-      <tr><td><span class="rede"><i style="background:{{ P.cor }}"></i>{{ P.nome }}</span></td>
-        <td><code style="user-select:all">{{ P.site }}?sck={{ P.tag }}</code></td></tr>{% endfor %}</tbody></table></div>
+  <div class="card reveal"><div class="cab"><h2>Celular (app e notificações)</h2>{{ ok(st.vapid, 'Pronto', 'Falta VAPID_PRIVATE_KEY') }}</div>
+    <p class="peq mut">Instale o Auditoria na tela inicial e receba um aviso a cada vídeo publicado e a cada venda. No iPhone, primeiro adicione o app à Tela de Início (Compartilhar › Adicionar à Tela de Início) e abra por lá. Faça isso em cada aparelho que for usar.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn sm" data-push>Ativar notificações</button>
+      <button class="btn sm ghost" data-instalar>{{ ic('baixar') }}Instalar app</button>
+      <button class="btn sm ghost" data-teste>Testar com o app fechado</button></div>
   </div>
 
   <div class="card reveal"><div class="cab"><h2>Buffer</h2></div>
