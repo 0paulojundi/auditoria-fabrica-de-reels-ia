@@ -26,11 +26,18 @@
     {% endif %}
   </div>
 
+  <div class="card reveal"><div class="cab"><h2>Sites de vendas (Vercel)</h2></div>
+    <p class="peq mut">Um site de reels por perfil, hospedado no Vercel e publicado a partir do GitHub.</p>
+    <div class="tabela-wrap"><table><tbody>{% for p, P in PROJETOS.items() %}
+      <tr><td><span class="rede"><i style="background:{{ P.cor }}"></i>{{ P.nome }}</span></td>
+        <td><a href="{{ P.site }}" target="_blank" rel="noopener">{{ P.site|replace('https://', '')|trim('/') }}</a></td></tr>{% endfor %}</tbody></table></div>
+  </div>
+
   <div class="card reveal"><div class="cab"><h2>Links de rastreio por perfil</h2></div>
     <p class="peq mut">Não há cupom de desconto. Para cada venda contar para o perfil, use este link na bio e nos vídeos de cada perfil. O site de vendas repassa o código para o checkout, e o app reconhece.</p>
     <div class="tabela-wrap"><table><tbody>{% for p, P in PROJETOS.items() %}
       <tr><td><span class="rede"><i style="background:{{ P.cor }}"></i>{{ P.nome }}</span></td>
-        <td><code style="user-select:all">{{ SITE_VENDAS }}?sck={{ P.tag }}</code></td></tr>{% endfor %}</tbody></table></div>
+        <td><code style="user-select:all">{{ P.site }}?sck={{ P.tag }}</code></td></tr>{% endfor %}</tbody></table></div>
   </div>
 
   <div class="card reveal"><div class="cab"><h2>Buffer</h2></div>
