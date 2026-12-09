@@ -69,6 +69,18 @@ def antes():
         abort(400, "Formulário expirado. Recarregue a página.")
 
 
+# verificacao de dominio do TikTok (arquivo publico, sem login)
+TIKTOK_VERIFICACOES = {"hDalMnKTUbJOec6TeiiF6Wq1GjfMmRdT"}
+
+
+@app.route("/tiktok<cod>.txt")
+@app.route("/<path:pasta>/tiktok<cod>.txt")
+def tiktok_verificacao(cod, pasta=None):
+    if cod not in TIKTOK_VERIFICACOES:
+        abort(404)
+    return ("tiktok-developers-site-verification=" + cod, 200, {"Content-Type": "text/plain; charset=utf-8"})
+
+
 @app.context_processor
 def ctx():
     velho = False
