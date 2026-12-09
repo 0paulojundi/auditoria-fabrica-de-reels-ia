@@ -726,6 +726,38 @@ def api_cron():
     return jsonify(avisos=sync.atualizar_tudo(forcar=True))
 
 
+@app.route("/api/tiktok/webhook", methods=["GET", "POST", "HEAD", "OPTIONS"])
+def api_tiktok_webhook():
+    """Callback de Webhooks do TikTok for Developers: sempre responde 200 (teste de HTTPS)."""
+    if request.method != "POST":
+        return jsonify(ok=True)
+    corpo = request.get_data()
+    # assinatura (opcional): header TikTok-Signature = t=<ts>,s=HMAC-SHA256(client_secret, "<ts>.<corpo>")
+    valida = None
+    segredo = env("TIKTOK_CLIENT_SECRET")
+    cab_ass = request.headers.get("TikTok-Signature", "")
+    if segredo and cab_ass:
+        try:
+            partes = dict(p.split("=", 1) for p in cab_ass.split(","))
+            esp = hmac.new(segredo.encode(), (partes.get("t", "") + "." + corpo.decode("utf-8", "replace")).encode(),
+                           hashlib.sha256).hexdigest()
+            valida = hmac.compare_digest(esp, partes.get("s", ""))
+        except Exception:
+            valida = False
+    try:
+        evento = json.loads(corpo or b"{}")
+    except Exception:
+        evento = {"bruto": corpo[:500].decode("utf-8", "replace")}
+    if valida is not False:
+        try:
+            lista = store.get("tt_webhooks", []) or []
+            lista.append({"em": datetime.now(timezone.utc).isoformat(), "evento": evento, "assinatura_ok": valida})
+            store.put("tt_webhooks", lista[-30:])
+        except Exception:
+            logging.exception("tiktok webhook")
+    return jsonify(ok=True)
+
+
 @app.route("/api/kiwify/webhook", methods=["POST"])
 def api_webhook():
     corpo = request.get_data()
