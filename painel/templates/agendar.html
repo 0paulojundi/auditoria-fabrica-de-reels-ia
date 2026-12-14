@@ -30,12 +30,16 @@
         <label>Vídeo (MP4 vertical 9:16)</label><input type="file" id="arquivo" accept="video/mp4,video/quicktime,video/webm" {{ 'disabled' if not blob }} required>
         <div class="peq mut" id="prog" style="margin-top:6px"></div>
         <label>Título (YouTube e lista do app)</label><input name="titulo" maxlength="100" placeholder="Ex.: Como funciona o micro-ondas">
-        <label>Legenda (Reels, TikTok e descrição do YouTube)</label><textarea name="legenda" rows="5" maxlength="2200" placeholder="Texto, @ e #hashtags"></textarea>
         <label>Data e hora (Brasília)</label><input type="datetime-local" name="quando" value="{{ padrao }}" required>
       </div>
       <div>
-        <label>Onde publicar</label>
-        <div class="tabela-wrap"><table><thead><tr><th>Perfil</th>{% for f, F in FORMATOS.items() %}<th class="peq">{{ F.nome|replace('Instagram ', 'IG ') }}</th>{% endfor %}</tr></thead><tbody>
+        <label>Legenda (Reels, TikTok e descrição do YouTube)</label><textarea name="legenda" rows="7" maxlength="2200" placeholder="Texto, @ e #hashtags"></textarea>
+        <p class="peq mut" style="margin-top:12px">YouTube: o vídeo é enviado já e o próprio YouTube publica no horário. Instagram e TikTok: o Auditoria publica no horário (em até 5 min com o cron de agendamento ligado; veja Integrações).</p>
+      </div>
+    </div>
+      <div style="margin-top:8px">
+        <label>Onde publicar: marque o perfil e o formato</label>
+        <div class="tabela-wrap"><table><thead><tr><th>Perfil</th>{% for f, F in FORMATOS.items() %}<th class="peq">{{ F.nome|replace('Instagram ', 'IG ')|replace('YouTube ', 'YT ') }}</th>{% endfor %}</tr></thead><tbody>
         {% for p, P in PROJETOS.items() %}<tr><td><span class="rede"><i style="background:{{ P.cor }}"></i>{{ P.nome }}</span></td>
           {% for f, F in FORMATOS.items() %}<td>{% if p in conn[F.rede] %}<label class="chk" style="margin:0"><input type="checkbox" name="alvo" value="{{ p }}|{{ f }}"></label>{% else %}<a class="peq mut" href="{{ url_for('integracoes') }}#redes" title="Conectar {{ REDE_NOME[F.rede] }}">conectar</a>{% endif %}</td>{% endfor %}</tr>{% endfor %}
         </tbody></table></div>
@@ -45,9 +49,7 @@
           <button type="button" class="btn sm ghost" data-marcar="yt_short">Todos no Shorts</button>
           <button type="button" class="btn sm ghost" data-marcar="">Limpar</button>
         </div>
-        <p class="peq mut" style="margin-top:12px">YouTube: o vídeo é enviado já e o próprio YouTube publica no horário. Instagram e TikTok: o Auditoria publica no horário (em até 5 min com o cron de agendamento ligado; veja Integrações).</p>
       </div>
-    </div>
     <button class="btn" style="margin-top:18px" id="btn-agendar" {{ 'disabled' if not blob }}>{{ ic('sync') }}Enviar vídeo e agendar</button>
   </form>
 </div>
