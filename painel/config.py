@@ -10,7 +10,7 @@ PROJETOS = {
     "aquilo": {"nome": "Como Funciona Aquilo", "tag": "COMO", "site": "https://como-funciona-aquilo.vercel.app/", "cor": "#338ced"},
     "john": {"nome": "John Sofredor", "tag": "SOFREDOR", "site": "https://john-sofredor.vercel.app/", "cor": "#e76624"},
     "diario": {"nome": "Diário De Um Claude", "tag": "DIARIO", "site": "https://diario-de-um-claude.vercel.app/", "cor": "#00a888"},
-    "chef": {"nome": "Chef Claude", "tag": "CHEF", "site": "https://chef-claude.vercel.app/", "cor": "#d28e05"},
+    "chef": {"nome": "Chef Claude", "tag": "CHEF", "site": "https://site-chef-claude.vercel.app/", "cor": "#d28e05"},
     "claude-por-dia": {"nome": "Um Claude Por Dia", "tag": "CLAUDE", "site": "https://um-claude-por-dia.vercel.app/", "cor": "#e24d8b"},
 }
 # @ de cada perfil nas redes (usado para ligar a conta certa ao perfil ao conectar pela Meta e pelo TikTok).
