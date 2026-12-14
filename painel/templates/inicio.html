@@ -47,11 +47,12 @@
   <a class="card proj-card reveal" href="{{ url_for('projeto', p=p) }}">
     <div class="topo-p"><span class="cor" style="background:{{ PROJETOS[p].cor }}"></span>
       <div style="min-width:0"><h3 style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ PROJETOS[p].nome }}</h3><span class="cupom">{{ PROJETOS[p].tag }}</span></div></div>
-    {% if d.erro %}<div class="selo erro" style="margin-bottom:10px"><i></i>Erro na Buffer</div>{% endif %}
+    {% if d.erro %}<div class="selo erro" style="margin-bottom:10px"><i></i>Erro na leitura dos posts</div>{% endif %}
     <div class="mini">
       <div><b>{{ num(d.geral.views) }}</b><small>views</small></div>
       <div><b>{{ v.qtd }}</b><small>vendas</small></div>
-      <div><b>{{ d.cont.get('sent', 0) }}<span class="mut" style="font-size:12px">/{{ d.total }}</span></b><small>posts</small></div>
+      <div><b>{{ d.cont.get('reels', 0) }}</b><small>reels</small></div>
+      <div><b>{{ d.cont.get('stories', 0) }}</b><small>stories</small></div>
     </div>
     <div class="mini" style="margin-top:10px">{% for r in REDES %}
       <div><b>{{ num(d.tot[r].get('views', 0)) }}</b><small>{{ REDE_NOME[r] }}</small><small class="mut" style="display:block;font-size:11px">{{ num(d.tot[r].get('curtidas', 0)) }} curtidas</small></div>{% endfor %}

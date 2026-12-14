@@ -60,20 +60,80 @@ def titulo_do_texto(texto):
     return linhas[0][:140] if linhas else "(sem titulo)"
 
 
+API_A_CADA = {"instagram": timedelta(minutes=10), "tiktok": timedelta(minutes=10), "youtube": timedelta(minutes=15)}
+
+
+def atualizar_api(proj, forcar=False):
+    """Le direto das APIs (YouTube, Instagram, TikTok) as contas conectadas do perfil, no maximo a cada
+    10-15 min por rede. Guarda em api_posts:{proj}. Stories ficam guardados mesmo depois que somem (24 h)."""
+    from . import redes
+    salvo = store.get(f"api_posts:{proj}", {}) or {}
+    posts = salvo.get("posts") or {}
+    lido = salvo.get("lido") or {}
+    erros = salvo.get("erros") or {}
+    ligadas = [r for r in REDES if redes.ligado(r, proj)]
+    mudou = ligadas != salvo.get("redes")
+    for rede in ligadas:
+        if not forcar and lido.get(rede) and agora() - iso(lido[rede]) < API_A_CADA[rede]:
+            continue
+        lido[rede] = agora().isoformat()
+        mudou = True
+        try:
+            itens = redes.LER[rede](proj)
+        except Exception as e:
+            erros[rede] = str(e)[:250]
+            continue
+        erros.pop(rede, None)
+        vistos = set()
+        for it in itens:
+            chave = f"api:{rede}:{it['id']}"
+            vistos.add(chave)
+            ant = posts.get(chave) or {}
+            posts[chave] = {**it, "visto_em": agora().isoformat(), "primeiro": ant.get("primeiro") or agora().isoformat()}
+        # o que sumiu da lista: story vencido fica (com o ultimo numero lido); post apagado sai
+        for chave in [k for k, v in posts.items() if v.get("rede") == rede and k not in vistos]:
+            if posts[chave].get("tipo") != "story":
+                posts.pop(chave)
+    for chave in [k for k, v in posts.items() if v.get("rede") not in ligadas]:
+        posts.pop(chave)   # rede desconectada: volta a valer a Buffer
+        mudou = True
+    if mudou:
+        store.put(f"api_posts:{proj}", {"posts": posts, "lido": lido, "erros": erros, "redes": ligadas})
+    return ligadas
+
+
 def atualizar_posts(proj):
+    """Junta numa lista so: posts da Buffer, posts lidos direto das APIs e os agendados no Auditoria.
+    Nas redes conectadas por API, os publicados vem da API (da Buffer ficam so os agendados e os erros dela)."""
+    from . import agenda
     salvo = store.get(f"posts:{proj}", {"posts": {}})
     antigos = salvo.get("posts", {})
     primeira = not antigos
     try:
-        lista = fontes.buffer_posts(proj)
-    except Exception as e:
-        salvo.update(erro=str(e)[:300], tentado=agora().isoformat())
-        store.put(f"posts:{proj}", salvo)
-        return 0
+        ligadas = set(atualizar_api(proj))
+    except Exception:
+        log.exception("api %s", proj)
+        ligadas = set(salvo.get("redes_api") or [])
+    tem_buffer = bool(env(PROJETOS[proj]["buffer_env"]))
+    erro = None
+    lista = []
+    if tem_buffer:
+        try:
+            lista = fontes.buffer_posts(proj)
+        except Exception as e:
+            erro = str(e)[:300]
+            lista = None
+    elif not ligadas:
+        erro = f"Falta a variavel {PROJETOS[proj]['buffer_env']} ou conectar as redes em Integrações."
     novos_ev = 0
     posts = {}
-    for p in lista:
+    if lista is None:   # Buffer falhou: mantem os ultimos posts dela
+        posts = {k: v for k, v in antigos.items() if v.get("fonte") not in ("api", "agenda")
+                 and not (v.get("rede") in ligadas and v.get("status") == "sent")}
+    for p in lista or []:
         rede = next((r for r in REDE_NOME if r in str(p.get("channelService", "")).lower()), "outra")
+        if rede in ligadas and p.get("status") == "sent":
+            continue   # publicado numa rede conectada: o numero certo vem da API
         ant = antigos.get(p["id"], {})
         reg = {"rede": rede, "status": p.get("status"), "dueAt": p.get("dueAt"), "sentAt": p.get("sentAt"),
                "link": p.get("externalLink"), "titulo": titulo_do_texto(p.get("text")),
@@ -94,7 +154,35 @@ def atualizar_posts(proj):
                                 reg["titulo"] + " (confira na Buffer)")
                 novos_ev += 1
         posts[p["id"]] = reg
-    store.put(f"posts:{proj}", {"posts": posts, "atualizado": agora().isoformat(), "erro": None})
+    # posts lidos direto das APIs
+    api = (store.get(f"api_posts:{proj}", {}) or {}).get("posts") or {}
+    nomes = store.get("agenda_ids", {}) or {}
+    for chave, it in api.items():
+        if it.get("rede") not in ligadas:
+            continue
+        ant = antigos.get(chave, {})
+        do_app = nomes.get(f"{it['rede']}:{it['id']}") or {}
+        reg = {"rede": it["rede"], "status": it.get("status"), "dueAt": it.get("dueAt"), "sentAt": it.get("sentAt"),
+               "link": it.get("link"), "titulo": do_app.get("titulo") or titulo_do_texto(it.get("texto")),
+               "tipo": it.get("tipo"), "metricas": it.get("metricas") or {}, "metricasEm": it.get("visto_em"),
+               "fonte": "api", "avisado": ant.get("avisado", False)}
+        if reg["status"] == "sent" and not reg["avisado"]:
+            reg["avisado"] = True
+            enviado = iso(reg["sentAt"])
+            antigo = not enviado or agora() - enviado > timedelta(hours=6)
+            # o que o proprio Auditoria publicou ja avisou; stories nao avisam
+            if not do_app and not antigo and not primeira and not ant and reg["tipo"] != "story":
+                novo_evento("publicado", proj, f"{PROJETOS[proj]['nome']}: novo vídeo no {REDE_NOME.get(it['rede'])}",
+                            reg["titulo"], reg["link"])
+                novos_ev += 1
+        posts[chave] = reg
+    # agendados no Auditoria que ainda nao sairam
+    try:
+        posts.update(agenda.pendentes_do_perfil(proj))
+    except Exception:
+        log.exception("agenda pendentes")
+    store.put(f"posts:{proj}", {"posts": posts, "atualizado": agora().isoformat(), "erro": erro,
+                                "redes_api": sorted(ligadas)})
     return novos_ev
 
 
@@ -645,6 +733,11 @@ def ciclo(so=None, forcar=False):
             _foto_semanal(vivo.get("dados"), ig_dados(), tt_dados())
         except Exception:
             log.exception("foto semanal falhou")
+    try:
+        from . import agenda
+        agenda.processar()
+    except Exception:
+        log.exception("agenda falhou")
     iv_ig = iv_tt = None
     try:
         if "instagram" in AO_VIVO:   # Instagram e TikTok vem da Buffer; a leitura direta so roda se ligada

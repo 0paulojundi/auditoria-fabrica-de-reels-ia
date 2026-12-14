@@ -9,7 +9,7 @@
   <div style="display:flex;gap:14px;align-items:center">
     <span style="width:8px;align-self:stretch;border-radius:6px;background:{{ P.cor }}"></span>
     <div><div class="sobre">Perfil · código <span class="cupom" style="margin-left:4px">{{ P.tag }}</span></div><h1>{{ P.nome }}</h1>
-    <div class="mut peq">{{ d.cont.get('sent', 0) }} de {{ d.total }} posts publicados{% if d.proximo %} · próximo em {{ local(d.proximo[0]) }}: “{{ d.proximo[1] }}”{% endif %}</div></div>
+    <div class="mut peq">{{ d.cont.get('reels', 0) }} reels publicados · {{ d.cont.get('stories', 0) }} stories (contados à parte){% if d.proximo %} · próximo em {{ local(d.proximo[0]) }}: “{{ d.proximo[1] }}”{% endif %}</div></div>
   </div>
   {{ sync_status(atualizado) }}
 </div>

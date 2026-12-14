@@ -16,7 +16,7 @@ from urllib.parse import quote
 from flask import (Flask, abort, flash, g, jsonify, redirect, render_template, request, session,
                    url_for)
 
-from . import contas, fontes, push, relatorio, store, sync
+from . import agenda, contas, fontes, push, redes, relatorio, store, sync
 from .metricas import COLUNAS, HIST, REDES_BUFFER, SOMA, do_post, norm  # noqa: F401
 from .config import (APP_NOME, PRODUTOS, PROJETOS, REDE_COR, REDE_NOME, REDES, SITE_VENDAS, TZ, env)
 
@@ -157,6 +157,8 @@ def dados_projeto(p, fonte=None, ref=None):
     for pid, i in posts.items():
         if i.get("tipo") == "story":
             if i.get("status") == "sent":
+                cont["stories"] += 1
+                cont["stories_" + (i.get("rede") or "")] += 1
                 stories.append({"id": pid, "rede": i.get("rede"), "quando": sync.iso(i.get("sentAt") or i.get("dueAt")),
                                 "link": i.get("link"), "metricas": i.get("metricas") or {}, "m": norm(i.get("metricas"))})
             continue
@@ -178,6 +180,7 @@ def dados_projeto(p, fonte=None, ref=None):
         cont[i["status"]] += 1
         if i["status"] == "sent":
             cont["sent_" + i["rede"]] += 1
+            cont["reels"] += 1   # videos (Reels, TikTok, Shorts e posts), sempre separados dos stories
             v["views"] += m.get("views") or 0
             for k in SOMA:
                 if isinstance(m.get(k), (int, float)) and i["rede"] in tot:
@@ -650,10 +653,196 @@ def integracoes():
               "tt_auto": {proj: u for u, proj in sync._tt_mapa({}).items()},
               "ig": {p: {k: v for k, v in c.items() if k != "token"}
                      for p, c in ((store.get("ig_vivo", {}) or {}).get("contas") or {}).items()}}
+    def _sem_token(c):
+        return {k: v for k, v in (c or {}).items() if k not in ("token", "access", "refresh", "sessao")}
+    status["conn"] = {r: {p: _sem_token(c) for p, c in redes.conexoes(r).items()} for r in REDES}
+    status["api_erros"] = {p: (store.get(f"api_posts:{p}", {}) or {}).get("erros") or {} for p in PROJETOS}
+    status["api_lido"] = {p: (store.get(f"api_posts:{p}", {}) or {}).get("lido") or {} for p in PROJETOS}
+    status["oauth"] = {"youtube": redes.google_ok(), "tiktok": redes.tiktok_ok(), "instagram": redes.meta_ok()}
+    status["blob"] = redes.blob_ok()
     erros = {p: (store.get(f"posts:{p}", {}) or {}).get("erro") for p in PROJETOS}
     return render_template("integracoes.html", st=status, erros=erros, kst=store.get("kiwify_status", {}) or {},
                            diag=store.get("kiwify_diag", {}) or {}, sync_em=store.get("sync_em"),
                            now_iso=sync.agora().isoformat(), base=request.url_root.replace("http://", "https://"))
+
+
+# ------------------------------------------------------------------ agendamento de videos (admin)
+def _br_para_utc(texto):
+    """'2026-12-20T18:30' (horario de Brasilia, do campo datetime-local) -> datetime UTC."""
+    try:
+        d = datetime.strptime((texto or "").strip(), "%Y-%m-%dT%H:%M")
+    except ValueError:
+        raise ValueError("data e hora inválidas.")
+    return d.replace(tzinfo=TZ).astimezone(timezone.utc)
+
+
+@app.route("/agendar", methods=["GET", "POST"])
+@admin_req
+def agendar():
+    if request.method == "POST":
+        try:
+            quando = _br_para_utc(request.form.get("quando"))
+            if quando < sync.agora() - timedelta(minutes=5):
+                raise ValueError("o horário já passou. Para publicar agora, escolha o horário atual.")
+            alvos = []
+            for x in request.form.getlist("alvo"):
+                p, _, f = x.partition("|")
+                alvos.append((p, f))
+            try:
+                tamanho = int(request.form.get("video_tamanho") or 0)
+            except ValueError:
+                tamanho = 0
+            video = {"url": (request.form.get("video_url") or "").strip(), "nome": (request.form.get("video_nome") or "")[:120],
+                     "tamanho": tamanho or None}
+            job = agenda.criar(g.uid, video, quando, request.form.get("titulo"), request.form.get("legenda"), alvos)
+            flash(f"Agendado para {local(job['quando'])} em {len(alvos)} destino(s).")
+        except Exception as e:
+            flash(f"Erro: {e}")
+        return redirect(url_for("agendar"))
+    jobs = sorted(agenda.todos().values(), key=lambda j: j["quando"], reverse=True)
+    proximos = [j for j in jobs if any(a["status"] not in agenda.FINAIS for a in j["alvos"])]
+    feitos = [j for j in jobs if j not in proximos][:30]
+    proximos.sort(key=lambda j: j["quando"])
+    conn = {r: set(redes.conexoes(r)) for r in REDES}
+    agora_br = sync.agora().astimezone(TZ) + timedelta(minutes=10)
+    return render_template("agendar.html", proximos=proximos, feitos=feitos, conn=conn, FORMATOS=agenda.FORMATOS,
+                           blob=redes.blob_ok(), padrao=agora_br.strftime("%Y-%m-%dT%H:%M"),
+                           finais=agenda.FINAIS)
+
+
+@app.route("/agendar/<jid>", methods=["POST"])
+@admin_req
+def agendar_acao(jid):
+    acao, i = request.form.get("acao"), request.form.get("i", type=int)
+    try:
+        if acao == "cancelar":
+            n = agenda.cancelar(jid, i)
+            flash(f"{n} destino(s) cancelado(s).")
+        elif acao == "agora":
+            flash("Vai publicar no próximo ciclo (em até 1 min com o painel aberto)." if agenda.publicar_agora(jid)
+                  else "Esse agendamento já está na hora.")
+            agenda.processar(orcamento=25)
+        elif acao == "repetir":
+            flash("Vai tentar de novo." if agenda.tentar_de_novo(jid, i) else "Nada para repetir.")
+            agenda.processar(orcamento=25)
+    except Exception as e:
+        flash(f"Erro: {e}")
+    return redirect(url_for("agendar"))
+
+
+@app.route("/api/blob/token", methods=["POST"])
+@admin_req
+def api_blob_token():
+    """Token de 1 h para o navegador enviar o video direto ao Vercel Blob."""
+    if request.headers.get("X-CSRF") != session.get("csrf"):
+        abort(400)
+    nome = (request.get_json(silent=True) or {}).get("nome") or "video.mp4"
+    base = "".join(ch if ch.isalnum() or ch in "._-" else "-" for ch in nome.rsplit("/", 1)[-1])[-80:] or "video.mp4"
+    caminho = f"agenda/{sync.agora().strftime('%Y%m%d')}/{base}"
+    try:
+        return jsonify(token=redes.blob_token_cliente(caminho), pathname=caminho)
+    except Exception as e:
+        return jsonify(erro=str(e)), 400
+
+
+@app.route("/api/cron/agenda")
+def api_cron_agenda():
+    """So a fila de agendamentos (leve). Para horario exato, chame a cada 5 min (cron-job.org)."""
+    auth = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+    if not (_bate("CRON_SECRET", auth) or _bate("CRON_SECRET", request.args.get("key"))):
+        abort(401)
+    return jsonify(mudou=agenda.processar())
+
+
+# ------------------------------------------------------------------ conectar contas (OAuth)
+def _retorno(rede):
+    return request.url_root.replace("http://", "https://") + f"oauth/{rede}/retorno"
+
+
+@app.route("/oauth/<rede>/iniciar")
+@admin_req
+def oauth_iniciar(rede):
+    p = request.args.get("p")
+    if rede not in ("youtube", "tiktok", "instagram") or (rede != "instagram" and p not in PROJETOS):
+        abort(404)
+    estado = secrets.token_urlsafe(24)
+    session["oauth"] = {"s": estado, "rede": rede, "p": p}
+    try:
+        if rede == "youtube":
+            if not redes.google_ok():
+                raise ValueError("faltam GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET no Vercel.")
+            return redirect(redes.google_url(_retorno(rede), estado))
+        if rede == "tiktok":
+            if not redes.tiktok_ok():
+                raise ValueError("faltam TIKTOK_CLIENT_KEY e TIKTOK_CLIENT_SECRET no Vercel.")
+            return redirect(redes.tt_url(_retorno(rede), estado))
+        if not redes.meta_ok():
+            raise ValueError("faltam META_APP_ID e META_APP_SECRET no Vercel.")
+        return redirect(redes.meta_url(_retorno(rede), estado))
+    except Exception as e:
+        flash(f"Erro: {e}")
+        return redirect(url_for("integracoes"))
+
+
+@app.route("/oauth/<rede>/retorno")
+@admin_req
+def oauth_retorno(rede):
+    ok = session.pop("oauth", None) or {}
+    if not ok or ok.get("rede") != rede or not hmac.compare_digest(ok.get("s", ""), request.args.get("state", "")):
+        flash("Erro: o retorno do login não confere (tente conectar de novo).")
+        return redirect(url_for("integracoes"))
+    if request.args.get("error"):
+        flash(f"Erro: login cancelado ou recusado ({request.args.get('error_description') or request.args.get('error')}).")
+        return redirect(url_for("integracoes"))
+    code, p = request.args.get("code", ""), ok.get("p")
+    try:
+        if rede == "youtube":
+            canal = redes.google_conectar(p, code, _retorno(rede))
+            flash(f"YouTube “{canal}” conectado a {PROJETOS[p]['nome']}.")
+        elif rede == "tiktok":
+            nome = redes.tt_conectar(p, code, _retorno(rede))
+            flash(f"TikTok {nome} conectado a {PROJETOS[p]['nome']}.")
+        else:
+            ligados, sobras = redes.meta_conectar(code, _retorno(rede))
+            txt = ", ".join(f"@{u} → {PROJETOS[q]['nome']}" for q, u in ligados) or "nenhuma conta reconhecida"
+            flash(f"Instagram conectado: {txt}." + (f" Sem perfil no app: {', '.join('@' + x for x in sobras)}." if sobras else ""))
+        for q in ([p] if p else list(PROJETOS)):
+            try:
+                sync.atualizar_api(q, forcar=True)
+            except Exception:
+                logging.exception("primeira leitura")
+    except Exception as e:
+        flash(f"Erro ao conectar: {e}")
+    return redirect(url_for("integracoes"))
+
+
+@app.route("/integracoes/rede", methods=["POST"])
+@admin_req
+def integracoes_rede():
+    rede, p = request.form.get("rede"), request.form.get("p")
+    if rede not in REDES or p not in PROJETOS:
+        abort(400)
+    if request.form.get("acao") == "desconectar":
+        redes.desconectar(rede, p)
+        flash(f"{REDE_NOME[rede]} desconectado de {PROJETOS[p]['nome']}.")
+    elif request.form.get("acao") == "token":
+        try:
+            token = (request.form.get("token") or "").strip()
+            if not token:
+                raise ValueError("cole o token.")
+            contas_ig = fontes.ig_conta(token)
+            esc = next((c for c in contas_ig if redes.perfil_do_arroba(c.get("username")) == p), None) or contas_ig[0]
+            ig = store.get("ig_vivo", {}) or {}
+            ig.setdefault("contas", {})[p] = {"token": esc.get("token") or token, "user": esc.get("username"),
+                                              "ig_id": esc.get("id"), "tipo": fontes.ig_tipo(token),
+                                              "conectado_em": sync.agora().isoformat(),
+                                              "token_em": sync.agora().isoformat()}
+            store.put("ig_vivo", ig)
+            sync.atualizar_api(p, forcar=True)
+            flash(f"Instagram @{esc.get('username')} conectado a {PROJETOS[p]['nome']}.")
+        except Exception as e:
+            flash(f"Erro: {e}")
+    return redirect(url_for("integracoes"))
 
 
 @app.errorhandler(403)

@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% from "_ic.html" import ic %}
+{% block titulo %}Agendar vídeos{% endblock %}
+{% set ROTULO = {'agendado': 'Agendado', 'enviando': 'Enviando', 'no_youtube': 'No YouTube, publica no horário', 'publicado': 'Publicado', 'erro': 'Erro', 'cancelado': 'Cancelado'} %}
+{% set COR = {'agendado': 'agendado', 'enviando': 'amarelo', 'no_youtube': 'amarelo', 'publicado': 'ok', 'erro': 'erro', 'cancelado': ''} %}
+{% macro alvo_linha(j, a, i) %}
+<tr><td><span class="rede"><i style="background:{{ PROJETOS[a.proj].cor }}"></i>{{ PROJETOS[a.proj].nome }}</span></td>
+  <td class="peq">{{ FORMATOS[a.formato].nome }}</td>
+  <td><span class="selo {{ COR.get(a.status, '') }}"><i></i>{{ ROTULO.get(a.status, a.status) }}</span>
+    {% if a.link %} <a class="peq" href="{{ a.link }}" target="_blank" rel="noopener">abrir</a>{% endif %}
+    {% if a.erro and a.status != 'publicado' %}<div class="peq" style="color:#ff8a80;margin-top:4px">{{ a.erro }}</div>{% endif %}
+    {% if a.aviso %}<div class="peq" style="color:var(--yellow);margin-top:4px">{{ a.aviso }}</div>{% endif %}
+    {% if a.status == 'enviando' and a.nota %}<div class="peq mut" style="margin-top:4px">{{ a.nota }}</div>{% endif %}</td>
+  <td style="text-align:right;white-space:nowrap">
+    {% if a.status == 'erro' %}<form method="post" action="{{ url_for('agendar_acao', jid=j.id) }}" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="i" value="{{ i }}"><button class="btn sm ghost" name="acao" value="repetir">Tentar de novo</button></form>{% endif %}
+    {% if a.status not in finais %}<form method="post" action="{{ url_for('agendar_acao', jid=j.id) }}" style="display:inline" data-confirma="Cancelar {{ FORMATOS[a.formato].nome }} de {{ PROJETOS[a.proj].nome }}?"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="i" value="{{ i }}"><button class="btn sm ghost" name="acao" value="cancelar">Cancelar</button></form>{% endif %}
+  </td></tr>
+{% endmacro %}
+{% block corpo %}
+<div class="topo reveal"><div><div class="sobre">Administração</div><h1>Agendar vídeos</h1>
+  <div class="mut peq">Publica direto pelas APIs do YouTube, do Instagram (Meta) e do TikTok, sem a Buffer. Horário de Brasília.</div></div></div>
+
+{% if not blob %}<div class="flash alerta">Para enviar vídeos, crie um <b>Blob Store</b> no Vercel (Storage › Create › Blob) e conecte ao projeto. Ele cria a variável BLOB_READ_WRITE_TOKEN sozinho; depois faça Redeploy.</div>{% endif %}
+
+<div class="card reveal"><div class="cab"><h2>Novo agendamento</h2></div>
+  <form method="post" id="form-agenda"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="video_url"><input type="hidden" name="video_nome"><input type="hidden" name="video_tamanho">
+    <div class="grade g2" style="gap:16px">
+      <div>
+        <label>Vídeo (MP4 vertical 9:16)</label><input type="file" id="arquivo" accept="video/mp4,video/quicktime,video/webm" {{ 'disabled' if not blob }} required>
+        <div class="peq mut" id="prog" style="margin-top:6px"></div>
+        <label>Título (YouTube e lista do app)</label><input name="titulo" maxlength="100" placeholder="Ex.: Como funciona o micro-ondas">
+        <label>Legenda (Reels, TikTok e descrição do YouTube)</label><textarea name="legenda" rows="5" maxlength="2200" placeholder="Texto, @ e #hashtags"></textarea>
+        <label>Data e hora (Brasília)</label><input type="datetime-local" name="quando" value="{{ padrao }}" required>
+      </div>
+      <div>
+        <label>Onde publicar</label>
+        <div class="tabela-wrap"><table><thead><tr><th>Perfil</th>{% for f, F in FORMATOS.items() %}<th class="peq">{{ F.nome|replace('Instagram ', 'IG ') }}</th>{% endfor %}</tr></thead><tbody>
+        {% for p, P in PROJETOS.items() %}<tr><td><span class="rede"><i style="background:{{ P.cor }}"></i>{{ P.nome }}</span></td>
+          {% for f, F in FORMATOS.items() %}<td>{% if p in conn[F.rede] %}<label class="chk" style="margin:0"><input type="checkbox" name="alvo" value="{{ p }}|{{ f }}"></label>{% else %}<a class="peq mut" href="{{ url_for('integracoes') }}#redes" title="Conectar {{ REDE_NOME[F.rede] }}">conectar</a>{% endif %}</td>{% endfor %}</tr>{% endfor %}
+        </tbody></table></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+          <button type="button" class="btn sm ghost" data-marcar="ig_reels">Todos no Reels</button>
+          <button type="button" class="btn sm ghost" data-marcar="tiktok">Todos no TikTok</button>
+          <button type="button" class="btn sm ghost" data-marcar="yt_short">Todos no Shorts</button>
+          <button type="button" class="btn sm ghost" data-marcar="">Limpar</button>
+        </div>
+        <p class="peq mut" style="margin-top:12px">YouTube: o vídeo é enviado já e o próprio YouTube publica no horário. Instagram e TikTok: o Auditoria publica no horário (em até 5 min com o cron de agendamento ligado; veja Integrações).</p>
+      </div>
+    </div>
+    <button class="btn" style="margin-top:18px" id="btn-agendar" {{ 'disabled' if not blob }}>{{ ic('sync') }}Enviar vídeo e agendar</button>
+  </form>
+</div>
+
+<h2 class="reveal" style="margin-top:26px">Próximos</h2>
+{% for j in proximos %}
+<div class="card reveal" style="margin-bottom:12px"><div class="cab"><div><b>{{ j.titulo or (j.legenda[:60] ~ ('…' if j.legenda|length > 60 else '')) or j.video.nome }}</b>
+  <div class="peq mut">{{ local(j.quando, '%d/%m/%Y %H:%M') }} · {{ j.video.nome }}</div></div>
+  <div style="display:flex;gap:6px">
+    <form method="post" action="{{ url_for('agendar_acao', jid=j.id) }}" data-confirma="Publicar agora em todos os destinos?"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm ghost" name="acao" value="agora">Publicar agora</button></form>
+    <form method="post" action="{{ url_for('agendar_acao', jid=j.id) }}" data-confirma="Cancelar todos os destinos deste agendamento?"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm ghost" name="acao" value="cancelar">Cancelar tudo</button></form>
+  </div></div>
+  <div class="tabela-wrap"><table><tbody>{% for a in j.alvos %}{{ alvo_linha(j, a, loop.index0) }}{% endfor %}</tbody></table></div>
+</div>
+{% else %}<p class="mut peq reveal">Nada agendado.</p>{% endfor %}
+
+{% if feitos %}<h2 class="reveal" style="margin-top:26px">Recentes</h2>
+{% for j in feitos %}
+<div class="card reveal" style="margin-bottom:12px"><div class="cab"><div><b>{{ j.titulo or j.legenda[:60] or j.video.nome }}</b><div class="peq mut">{{ local(j.quando, '%d/%m/%Y %H:%M') }}</div></div></div>
+  <div class="tabela-wrap"><table><tbody>{% for a in j.alvos %}{{ alvo_linha(j, a, loop.index0) }}{% endfor %}</tbody></table></div>
+</div>{% endfor %}{% endif %}
+
+<script type="module">
+import { put } from '/js/blob-client.js';
+const f = document.getElementById('form-agenda');
+const prog = document.getElementById('prog');
+const btn = document.getElementById('btn-agendar');
+document.querySelectorAll('[data-marcar]').forEach(b => b.addEventListener('click', () => {
+  const fm = b.dataset.marcar;
+  f.querySelectorAll('input[name=alvo]').forEach(c => { c.checked = fm ? (c.value.endsWith('|' + fm) || c.checked) : false; });
+}));
+document.querySelectorAll('form[data-confirma]').forEach(x => x.addEventListener('submit', e => { if (!confirm(x.dataset.confirma)) e.preventDefault(); }));
+f.addEventListener('submit', async e => {
+  if (f.video_url.value) return;          // video ja enviado: segue o envio normal do formulario
+  e.preventDefault();
+  if (!f.querySelector('input[name=alvo]:checked')) { alert('Escolha pelo menos um perfil e um formato.'); return; }
+  const arq = document.getElementById('arquivo').files[0];
+  if (!arq) { alert('Escolha o vídeo.'); return; }
+  btn.disabled = true;
+  try {
+    prog.textContent = 'Preparando envio…';
+    const r = await fetch('/api/blob/token', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF': '{{ csrf }}'},
+                                              body: JSON.stringify({nome: arq.name})});
+    const t = await r.json();
+    if (!r.ok) throw new Error(t.erro || 'sem token');
+    const res = await put(t.pathname, arq, {access: 'public', token: t.token, multipart: arq.size > 8 * 1024 * 1024,
+      contentType: arq.type || 'video/mp4',
+      onUploadProgress: p => { prog.textContent = `Enviando vídeo… ${Math.round(p.percentage)}%`; }});
+    f.video_url.value = res.url; f.video_nome.value = arq.name; f.video_tamanho.value = arq.size;
+    prog.textContent = 'Vídeo enviado. Agendando…';
+    f.submit();
+  } catch (err) {
+    prog.textContent = 'Falha no envio: ' + (err.message || err);
+    btn.disabled = false;
+  }
+});
+</script>
+{% endblock %}

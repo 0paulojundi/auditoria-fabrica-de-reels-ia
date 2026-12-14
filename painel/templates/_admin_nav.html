@@ -1,5 +1,6 @@
 {% set ep = request.endpoint %}
 <div class="chips admin-abas">
+  <a class="chip {{ 'ativo' if ep == 'agendar' }}" href="{{ url_for('agendar') }}">Agendar vídeos</a>
   <a class="chip {{ 'ativo' if ep == 'gerenciar' }}" href="{{ url_for('gerenciar') }}">Contas</a>
-  <a class="chip {{ 'ativo' if ep == 'integracoes' }}" href="{{ url_for('integracoes') }}">Integrações · Instagram, YouTube, Kiwify</a>
+  <a class="chip {{ 'ativo' if ep == 'integracoes' }}" href="{{ url_for('integracoes') }}">Integrações · YouTube, Instagram, TikTok, Kiwify</a>
 </div>

@@ -13,6 +13,10 @@ PROJETOS = {
     "chef": {"nome": "Chef Claude", "tag": "CHEF", "site": "https://chef-claude.vercel.app/", "buffer_env": "BUFFER_KEY_CHEF", "cor": "#d28e05"},
     "claude-por-dia": {"nome": "Um Claude Por Dia", "tag": "CLAUDE", "site": "https://um-claude-por-dia.vercel.app/", "buffer_env": "BUFFER_KEY_CLAUDE_POR_DIA", "cor": "#e24d8b"},
 }
+# @ de cada perfil nas redes (usado para ligar a conta certa ao perfil ao conectar pela Meta e pelo TikTok).
+ARROBAS = {"aquilo": ("comofuncionaaquilo",), "john": ("johnsofredor", "john_sofredor"),
+           "diario": ("diariodeumclaude",), "chef": ("chef.claude.code", "chefclaudecode"),
+           "claude-por-dia": ("umclaudepordia",)}
 # Codigo de rastreio de cada perfil: vai no link de venda (?sck=COMO) e identifica de qual perfil veio a venda.
 TAG_PROJ = {p["tag"]: k for k, p in PROJETOS.items()}
 

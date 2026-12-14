@@ -8,6 +8,38 @@
   <div class="mut peq">Última leitura completa: {{ local(sync_em) if sync_em else 'ainda não' }}</div></div>
   <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn" name="acao" value="sync">{{ ic('sync') }}Ler tudo agora</button></form></div>
 
+<div class="card reveal" id="redes" style="margin-bottom:16px"><div class="cab"><h2>Contas das redes (agendamento e métricas)</h2></div>
+  <p class="peq mut">Cada perfil conectado aqui publica os vídeos agendados e tem posts, views e curtidas lidos direto da API da rede (Instagram e TikTok a cada 10 min, YouTube a cada 15 min). Reels e stories são contados separados. Redes não conectadas continuam vindo da Buffer.</p>
+  <div class="tabela-wrap"><table><thead><tr><th>Perfil</th>{% for r in REDES %}<th>{{ REDE_NOME[r] }}</th>{% endfor %}</tr></thead><tbody>
+  {% for p, P in PROJETOS.items() %}<tr><td><span class="rede"><i style="background:{{ P.cor }}"></i>{{ P.nome }}</span></td>
+    {% for r in REDES %}{% set c = st.conn[r].get(p) %}<td class="peq">
+      {% if c %}<span class="selo {{ 'erro' if (c.erro or st.api_erros[p].get(r)) else 'ok' }}"><i></i>{{ '@' ~ c.user if c.user else (c.canal or c.nome or 'Conectado') }}</span>
+        {% if st.api_erros[p].get(r) %}<div style="color:#ff8a80;margin-top:4px">{{ st.api_erros[p][r][:140] }}</div>{% elif c.erro %}<div style="color:#ff8a80;margin-top:4px">{{ c.erro[:140] }}</div>{% elif st.api_lido[p].get(r) %}<div class="mut" style="margin-top:4px">lido {{ local(st.api_lido[p][r], '%d/%m %H:%M') }}</div>{% endif %}
+        <form method="post" action="{{ url_for('integracoes_rede') }}" style="margin-top:4px"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="rede" value="{{ r }}"><input type="hidden" name="p" value="{{ p }}">
+          {% if r != 'instagram' %}<a href="{{ url_for('oauth_iniciar', rede=r, p=p) }}">reconectar</a> · {% endif %}<button name="acao" value="desconectar" style="background:none;border:0;color:var(--muted);cursor:pointer;padding:0;font:inherit;text-decoration:underline">desconectar</button></form>
+      {% elif r == 'instagram' %}<span class="mut">pelo botão abaixo</span>
+      {% else %}<a class="btn sm ghost" href="{{ url_for('oauth_iniciar', rede=r, p=p) }}"{% if not st.oauth[r] %} style="opacity:.5" title="Falta configurar (veja abaixo)"{% endif %}>Conectar</a>{% endif %}
+    </td>{% endfor %}</tr>{% endfor %}
+  </tbody></table></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center">
+    <a class="btn sm" href="{{ url_for('oauth_iniciar', rede='instagram') }}"{% if not st.oauth.instagram %} style="opacity:.5" title="Falta configurar (veja abaixo)"{% endif %}>Conectar Instagram (todas as contas de uma vez)</a>
+    <span class="peq mut">Entre com o Facebook que administra as Páginas dos 5 perfis; cada @ vai para o perfil certo.</span></div>
+  <details style="margin-top:10px"><summary class="peq" style="cursor:pointer;color:var(--yellow)">Ou colar um token do Instagram</summary>
+    <form method="post" action="{{ url_for('integracoes_rede') }}" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="rede" value="instagram">
+      <select name="p" style="max-width:220px">{% for p, P in PROJETOS.items() %}<option value="{{ p }}">{{ P.nome }}</option>{% endfor %}</select>
+      <input name="token" type="password" placeholder="Token com instagram_content_publish" style="flex:1;min-width:220px" autocomplete="off">
+      <button class="btn sm" name="acao" value="token">Salvar</button></form></details>
+  <h3 style="margin-top:18px">O que precisa estar configurado</h3>
+  <div class="tabela-wrap"><table><tbody>
+    <tr><td>Vídeos (Vercel Blob)</td><td>{{ ok(st.blob, 'Pronto', 'Crie um Blob Store em Storage (BLOB_READ_WRITE_TOKEN)') }}</td></tr>
+    <tr><td>YouTube (Google Cloud)</td><td>{{ ok(st.oauth.youtube, 'Pronto', 'Falta GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET') }}<div class="peq mut">URI de redirecionamento: <code>{{ base }}oauth/youtube/retorno</code></div></td></tr>
+    <tr><td>Instagram (app da Meta)</td><td>{{ ok(st.oauth.instagram, 'Pronto', 'Falta META_APP_ID e META_APP_SECRET') }}<div class="peq mut">URI de redirecionamento: <code>{{ base }}oauth/instagram/retorno</code></div></td></tr>
+    <tr><td>TikTok (Login Kit + Content Posting)</td><td>{{ ok(st.oauth.tiktok, 'Pronto', 'Falta TIKTOK_CLIENT_KEY e TIKTOK_CLIENT_SECRET') }}<div class="peq mut">URI de redirecionamento: <code>{{ base }}oauth/tiktok/retorno</code></div></td></tr>
+  </tbody></table></div>
+  <p class="peq mut" style="margin-top:10px">Para publicar no horário certo, cadastre no cron-job.org a URL abaixo a cada 5 minutos (só processa a fila, é leve):</p>
+  <code class="peq" style="display:block;word-break:break-all">{{ base }}api/cron/agenda?key=SEU_CRON_SECRET</code>
+</div>
+
 <div class="grade g2">
   <div class="card reveal"><div class="cab"><h2>Kiwify</h2>{{ ok(st.kiwify) }}</div>
     <p class="peq mut">Última leitura das vendas: {{ local(kst.em) if kst.em else '–' }}{% if kst.total is defined %} · {{ kst.total }} venda(s) nos últimos 30 dias{% endif %}</p>
