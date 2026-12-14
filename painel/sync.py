@@ -1,4 +1,4 @@
-"""Atualiza posts (Buffer) e vendas (Kiwify), gera avisos e dispara notificacoes push."""
+"""Atualiza posts e metricas (APIs do YouTube, Instagram e TikTok), vendas (Kiwify), agendamentos e avisos."""
 import logging
 import math
 from datetime import datetime, time as hora, timedelta, timezone
@@ -18,8 +18,7 @@ def agora():
     return datetime.now(timezone.utc)
 
 
-# A Buffer mede Instagram/TikTok ~3h23 (Brasilia) e essa medicao conta como o dia ANTERIOR.
-# Ate esta hora (padrao 4h) o "dia" dessas redes ainda e o de ontem.
+# Corte do "dia" das redes medidas 1x por dia (REDES_BUFFER). Hoje nenhuma: tudo vem ao vivo das APIs.
 try:
     BUFFER_CORTE_H = max(0, min(12, int(env("BUFFER_CORTE_H", "4"))))
 except ValueError:
@@ -27,7 +26,7 @@ except ValueError:
 
 
 def dia_buffer():
-    """Dia (data) ao qual pertence a medicao da Buffer que esta valendo agora."""
+    """Dia (data) da medicao diaria que esta valendo agora."""
     return (agora().astimezone(TZ) - timedelta(hours=BUFFER_CORTE_H)).date()
 
 
@@ -54,7 +53,7 @@ def novo_evento(tipo, proj, titulo, corpo, link=None):
     return e
 
 
-# ------------------------------------------------------------------ Buffer
+# ------------------------------------------------------------------ posts (APIs das redes)
 def titulo_do_texto(texto):
     linhas = [l.strip() for l in (texto or "").splitlines() if l.strip() and not l.strip().startswith("#")]
     return linhas[0][:140] if linhas else "(sem titulo)"
@@ -95,7 +94,7 @@ def atualizar_api(proj, forcar=False):
             if posts[chave].get("tipo") != "story":
                 posts.pop(chave)
     for chave in [k for k, v in posts.items() if v.get("rede") not in ligadas]:
-        posts.pop(chave)   # rede desconectada: volta a valer a Buffer
+        posts.pop(chave)   # rede desconectada: os posts dela saem da lista
         mudou = True
     if mudou:
         store.put(f"api_posts:{proj}", {"posts": posts, "lido": lido, "erros": erros, "redes": ligadas})
@@ -103,8 +102,8 @@ def atualizar_api(proj, forcar=False):
 
 
 def atualizar_posts(proj):
-    """Junta numa lista so: posts da Buffer, posts lidos direto das APIs e os agendados no Auditoria.
-    Nas redes conectadas por API, os publicados vem da API (da Buffer ficam so os agendados e os erros dela)."""
+    """Junta numa lista so os posts lidos direto das APIs (YouTube, Instagram, TikTok) e os agendados
+    no Auditoria que ainda nao sairam."""
     from . import agenda
     salvo = store.get(f"posts:{proj}", {"posts": {}})
     antigos = salvo.get("posts", {})
@@ -114,46 +113,9 @@ def atualizar_posts(proj):
     except Exception:
         log.exception("api %s", proj)
         ligadas = set(salvo.get("redes_api") or [])
-    tem_buffer = bool(env(PROJETOS[proj]["buffer_env"]))
-    erro = None
-    lista = []
-    if tem_buffer:
-        try:
-            lista = fontes.buffer_posts(proj)
-        except Exception as e:
-            erro = str(e)[:300]
-            lista = None
-    elif not ligadas:
-        erro = f"Falta a variavel {PROJETOS[proj]['buffer_env']} ou conectar as redes em Integrações."
+    erro = None if ligadas else "Nenhuma rede conectada: conecte YouTube, Instagram e TikTok em Integrações."
     novos_ev = 0
     posts = {}
-    if lista is None:   # Buffer falhou: mantem os ultimos posts dela
-        posts = {k: v for k, v in antigos.items() if v.get("fonte") not in ("api", "agenda")
-                 and not (v.get("rede") in ligadas and v.get("status") == "sent")}
-    for p in lista or []:
-        rede = next((r for r in REDE_NOME if r in str(p.get("channelService", "")).lower()), "outra")
-        if rede in ligadas and p.get("status") == "sent":
-            continue   # publicado numa rede conectada: o numero certo vem da API
-        ant = antigos.get(p["id"], {})
-        reg = {"rede": rede, "status": p.get("status"), "dueAt": p.get("dueAt"), "sentAt": p.get("sentAt"),
-               "link": p.get("externalLink"), "titulo": titulo_do_texto(p.get("text")),
-               "tipo": ((p.get("metadata") or {}).get("type") or "").lower(),   # story, reel, post, short...
-               "metricas": {m["name"]: m["value"] for m in (p.get("metrics") or [])},
-               "metricasEm": p.get("metricsUpdatedAt"), "avisado": ant.get("avisado", False)}
-        if reg["status"] in FINAIS and not reg["avisado"]:
-            reg["avisado"] = True
-            enviado = iso(reg["sentAt"]) or iso(reg["dueAt"])
-            antigo = enviado and agora() - enviado > timedelta(hours=6)
-            if not (primeira and antigo) and not (not ant and antigo) and reg["tipo"] != "story":
-                nome = PROJETOS[proj]["nome"]
-                if reg["status"] == "sent":
-                    novo_evento("publicado", proj, f"{nome}: novo vídeo no {REDE_NOME.get(rede, rede)}",
-                                reg["titulo"], reg["link"])
-                else:
-                    novo_evento("erro", proj, f"{nome}: erro ao publicar no {REDE_NOME.get(rede, rede)}",
-                                reg["titulo"] + " (confira na Buffer)")
-                novos_ev += 1
-        posts[p["id"]] = reg
     # posts lidos direto das APIs
     api = (store.get(f"api_posts:{proj}", {}) or {}).get("posts") or {}
     nomes = store.get("agenda_ids", {}) or {}
@@ -278,7 +240,7 @@ def receber_webhook(payload):
 YT_COTA = 9000
 YT_CICLO_ANTIGOS = 1800   # cada video fora dos 50 mais recentes e relido a cada 30 min
 YT_MIN = 10               # nunca mais rapido que 10 s
-BUFFER_A_CADA = timedelta(minutes=3)  # a Buffer so muda ~1x/dia; 3 min basta para pegar o "publicado"
+BUFFER_A_CADA = timedelta(minutes=3)  # rodada de posts/vendas; as APIs das redes tem o proprio intervalo (10-15 min)
 
 
 def yt_intervalo(n_videos):
@@ -487,7 +449,7 @@ def tt_intervalo(pedidos_por_leitura=1):
 
 
 def _tt_mapa(tt):
-    """{usuario_tiktok: perfil}. Usa o @ digitado em Integracoes; sem ele, o @ dos links da Buffer."""
+    """{usuario_tiktok: perfil}. Usa o @ digitado em Integracoes; sem ele, o @ dos links dos posts."""
     mapa = {}
     manuais = tt.get("usuarios") or {}
     for proj in PROJETOS:
@@ -603,7 +565,7 @@ def _inicio_por_publicacao(ini, itens, primeiro_dia):
 
 def _historico(yt_dados, ig=None, tt=None):
     """Total acumulado por perfil e rede, 1 linha por dia (o ultimo valor do dia fica).
-    Mistura Buffer (Instagram/TikTok, 1x por dia) com YouTube ao vivo. Guarda 2 anos."""
+    Numeros ao vivo das APIs (YouTube, Instagram, TikTok). Guarda 2 anos."""
     hist = store.get("historico", {}) or {}
     base = store.get("historico_base", {}) or {}
     dia = agora().astimezone(TZ).date().isoformat()
@@ -639,7 +601,7 @@ def _historico(yt_dados, ig=None, tt=None):
         if "_inicio" in bp and "_inicio_pd" not in bp:
             bp["_inicio_pd"] = _inicio_por_publicacao(bp["_inicio"], itens, min(hp) if hp else dia)
             base_mudou = True
-        # YouTube grava no dia do calendario; Instagram/TikTok no dia da Buffer (a medicao das 3h23
+        # YouTube grava no dia do calendario; redes de REDES_BUFFER (hoje nenhuma) no dia fechado (a medicao das 3h23
         # fecha o dia anterior). Dia novo nasce como copia do retrato completo.
         for k_ in {dia, dia_b}:
             if k_ not in hp:
@@ -692,7 +654,7 @@ def _foto_semanal(yt_dados, ig, tt):
 
 # ------------------------------------------------------------------ tudo
 def ciclo(so=None, forcar=False):
-    """Uma rodada: Buffer + Kiwify (a cada 3 min) e YouTube (o mais rapido que a cota deixa).
+    """Uma rodada: posts das APIs + Kiwify (a cada 3 min), agendamentos e YouTube (o mais rapido que a cota deixa).
     Devolve (avisos_novos, versao_dos_dados, segundos_ate_a_proxima)."""
     n = 0
     vivo = store.get("yt_vivo", {}) or {}
@@ -724,7 +686,7 @@ def ciclo(so=None, forcar=False):
         leu = False
     if ids_mudaram and not leu:
         store.put("yt_vivo", vivo)
-    if leu_buffer:   # retrato do dia depois de ler Buffer e YouTube, para nao gravar o YouTube zerado
+    if leu_buffer:   # retrato do dia depois de ler posts e YouTube, para nao gravar o YouTube zerado
         try:
             _historico(vivo.get("dados"), ig_dados(), tt_dados())
         except Exception:
@@ -740,7 +702,7 @@ def ciclo(so=None, forcar=False):
         log.exception("agenda falhou")
     iv_ig = iv_tt = None
     try:
-        if "instagram" in AO_VIVO:   # Instagram e TikTok vem da Buffer; a leitura direta so roda se ligada
+        if "instagram" in AO_VIVO:   # leitura antiga do Instagram (ig_vivo); hoje os numeros vem de redes.py
             _, _, iv_ig = atualizar_instagram(forcar)
     except Exception:
         log.exception("instagram falhou")

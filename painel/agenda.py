@@ -1,4 +1,4 @@
-"""Agendamento de videos pelo proprio Auditoria (sem Buffer).
+"""Agendamento de videos pelo proprio Auditoria.
 
 Cada agendamento tem um video (no Vercel Blob), um horario e varios alvos: perfil + formato
 (Reels, Story, TikTok, YouTube Shorts). `processar()` roda a cada ciclo do app (cron e painel aberto)

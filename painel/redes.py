@@ -1,6 +1,6 @@
 """Conexoes proprias do Auditoria com YouTube (Google OAuth), Instagram (Meta) e TikTok (Login Kit).
 
-Serve para duas coisas, sem passar pela Buffer:
+Serve para duas coisas:
 - publicar videos agendados (YouTube Shorts, Instagram Reels e Stories, TikTok);
 - ler os posts de cada conta com as metricas, direto das APIs oficiais.
 

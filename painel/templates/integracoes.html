@@ -9,7 +9,7 @@
   <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn" name="acao" value="sync">{{ ic('sync') }}Ler tudo agora</button></form></div>
 
 <div class="card reveal" id="redes" style="margin-bottom:16px"><div class="cab"><h2>Contas das redes (agendamento e métricas)</h2></div>
-  <p class="peq mut">Cada perfil conectado aqui publica os vídeos agendados e tem posts, views e curtidas lidos direto da API da rede (Instagram e TikTok a cada 10 min, YouTube a cada 15 min). Reels e stories são contados separados. Redes não conectadas continuam vindo da Buffer.</p>
+  <p class="peq mut">Cada perfil conectado aqui publica os vídeos agendados e tem posts, views e curtidas lidos direto da API da rede (Instagram e TikTok a cada 10 min, YouTube a cada 15 min). Reels e stories são contados separados. Rede não conectada fica sem posts e sem métricas.</p>
   <div class="tabela-wrap"><table><thead><tr><th>Perfil</th>{% for r in REDES %}<th>{{ REDE_NOME[r] }}</th>{% endfor %}</tr></thead><tbody>
   {% for p, P in PROJETOS.items() %}<tr><td><span class="rede"><i style="background:{{ P.cor }}"></i>{{ P.nome }}</span></td>
     {% for r in REDES %}{% set c = st.conn[r].get(p) %}<td class="peq">
@@ -72,18 +72,17 @@
       <button class="btn sm ghost" data-teste>Testar com o app fechado</button></div>
   </div>
 
-  <div class="card reveal"><div class="cab"><h2>Buffer</h2></div>
+  <div class="card reveal"><div class="cab"><h2>Leitura dos posts</h2></div>
     <div class="tabela-wrap"><table><tbody>{% for p, P in PROJETOS.items() %}
       <tr><td><span class="rede"><i style="background:{{ P.cor }}"></i>{{ P.nome }}</span></td>
-        <td>{{ ok(st.buffer[p], 'Chave ok', 'Falta ' ~ P.buffer_env) }}</td>
-        <td class="peq">{% if erros[p] %}<span class="selo erro"><i></i>{{ erros[p][:80] }}</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+        <td class="peq">{% if erros[p] %}<span class="selo erro"><i></i>{{ erros[p][:90] }}</span>{% else %}{{ ok(true, 'Lendo pelas APIs') }}{% endif %}</td></tr>{% endfor %}</tbody></table></div>
   </div>
 
   <div class="card reveal"><div class="cab"><h2>Sistema</h2></div>
     <div class="tabela-wrap"><table><tbody>
       <tr><td>Banco de dados (Upstash Redis)</td><td>{{ ok(st.redis, 'Conectado', 'Usando arquivo local (só para teste)') }}</td></tr>
       <tr><td>Notificações push (VAPID)</td><td>{{ ok(st.vapid) }}</td></tr>
-      <tr><td>YouTube ao vivo (YOUTUBE_API_KEY)</td><td>{% if st.youtube and st.yt.erro %}<span style="color:var(--red)">Erro: {{ st.yt.erro }}</span>{% elif st.youtube %}{{ ok(true, 'Ligado' ~ (' · ' ~ (st.yt.videos or 0) ~ ' vídeo(s) · a cada ' ~ yt_intervalo(st.yt.videos or 0) ~ ' s · lido ' ~ local(st.yt.tentado, '%H:%M:%S') ~ ' · cota hoje ' ~ num((st.yt.uso or {}).get('pontos', 0)) ~ ' de 10.000' if st.yt.tentado else ' · aguardando o primeiro vídeo publicado')) }}{% else %}{{ ok(false, '', 'Desligado: views e curtidas do YouTube vêm da Buffer (1x por dia)') }}{% endif %}</td></tr>
+      <tr><td>YouTube ao vivo (YOUTUBE_API_KEY)</td><td>{% if st.youtube and st.yt.erro %}<span style="color:var(--red)">Erro: {{ st.yt.erro }}</span>{% elif st.youtube %}{{ ok(true, 'Ligado' ~ (' · ' ~ (st.yt.videos or 0) ~ ' vídeo(s) · a cada ' ~ yt_intervalo(st.yt.videos or 0) ~ ' s · lido ' ~ local(st.yt.tentado, '%H:%M:%S') ~ ' · cota hoje ' ~ num((st.yt.uso or {}).get('pontos', 0)) ~ ' de 10.000' if st.yt.tentado else ' · aguardando o primeiro vídeo publicado')) }}{% else %}{{ ok(false, '', 'Desligado: o YouTube é lido pela conta conectada a cada 15 min') }}{% endif %}</td></tr>
       <tr><td>Leitura automática (CRON_SECRET)</td><td>{{ ok(st.cron) }}</td></tr>
       <tr><td>Insights do PC (SYNC_TOKEN)</td><td>{{ ok(st.sync_token) }}</td></tr>
     </tbody></table></div>

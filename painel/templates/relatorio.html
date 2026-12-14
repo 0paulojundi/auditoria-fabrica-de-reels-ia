@@ -31,7 +31,7 @@
 .rel .ok{color:#7be0a0}
 </style>
 <div class="topo reveal"><div><div class="sobre">Dados de segunda 23h01 até segunda 23h00</div><h1>Relatório semanal</h1>
-  <div class="mut peq">Insights de cada vídeo (Instagram e TikTok pela Buffer, YouTube pela API), com gancho, desenvolvimento e fechamento, stories à parte e um resumo no final.</div></div>
+  <div class="mut peq">Insights de cada vídeo (lidos direto das APIs do YouTube, Instagram e TikTok), com gancho, desenvolvimento e fechamento, stories à parte e um resumo no final.</div></div>
   {% if usuario.papel == 'admin' %}<div style="display:flex;gap:8px;flex-wrap:wrap">
     {% if k %}<a class="btn sm" href="{{ url_for('relatorio_exportar', s=k) }}">{{ ic('baixar') }}Exportar .md</a>
     <a class="btn sm ghost" href="{{ url_for('relatorio_exportar', s=k, f='zip') }}">Exportar .zip (pasta Relatórios)</a>{% endif %}
@@ -85,7 +85,7 @@
     <div class="corpo-v">
       {% for r in REDES %}{% if r in vd.redes %}{% set x = vd.redes[r] %}
       <details class="red">
-        <summary><span>{{ REDE_NOME[r] }}{% if x.aguardando %} <span class="mut peq">· aguardando Buffer</span>{% endif %}</span>
+        <summary><span>{{ REDE_NOME[r] }}{% if x.aguardando %} <span class="mut peq">· aguardando métricas</span>{% endif %}</span>
           <span class="mut peq">{{ fmt(x.views) }} views{% if x.ganho_views is not none %} · +{{ fmt(x.ganho_views) }} na semana{% endif %}</span></summary>
         <div class="grade-m">
           <div><b>{{ fmt(x.views) }}</b><small>views</small></div>

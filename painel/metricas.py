@@ -1,7 +1,7 @@
-"""Metricas de cada post: nomes da Buffer normalizados + numeros direto do YouTube, Instagram e TikTok."""
+"""Metricas de cada post, lidas direto das APIs do YouTube, Instagram e TikTok, com nomes normalizados."""
 from . import fontes
 
-# (chave, rotulo, prefixos do nome da metrica na Buffer) - "avg" antes de "watch"
+# (chave, rotulo, prefixos do nome da metrica gravada no post) - "avg" antes de "watch"
 COLUNAS = [
     ("views", "Views", ("video views", "views", "plays", "impressions")),
     ("alcance", "Alcance", ("reach",)),
@@ -15,11 +15,11 @@ COLUNAS = [
 ]
 SOMA = ("views", "alcance", "curtidas", "comentarios", "compart", "salvos", "tempo")
 HIST = ("views", "curtidas", "comentarios", "compart", "salvos")  # o que vai para o historico diario
-# Redes cujos numeros vem direto da fonte no lugar da Buffer. Instagram e TikTok ficam com a Buffer
-# (1x por dia), que traz views; para voltar a usar a API deles, acrescente "instagram"/"tiktok" aqui.
+# YouTube: alem do numero gravado no post, a leitura rapida pela chave de API (minutos) substitui o valor.
+# Instagram e TikTok ja chegam ao vivo pelas contas conectadas (redes.py), a cada 10 min.
 AO_VIVO = ("youtube",)
-# Redes medidas 1x por dia pela Buffer (~3h23 da manha, Brasilia). Essa medicao fecha o DIA ANTERIOR.
-REDES_BUFFER = ("instagram", "tiktok")
+# Redes medidas 1x por dia (dia anterior fechado). Vazio: todas as redes sao lidas ao vivo pelas APIs.
+REDES_BUFFER = ()
 
 
 def norm(metricas):
@@ -34,7 +34,7 @@ def norm(metricas):
 
 
 def _por_horario(post, dados, proj):
-    """Sem link do post na Buffer: acha o post da mesma conta publicado ate 20 min depois."""
+    """Post sem link: acha o post da mesma conta publicado ate 20 min depois."""
     from datetime import datetime
     quando = post.get("sentAt") or post.get("dueAt")
     if not (quando and proj):
@@ -58,7 +58,7 @@ def _por_horario(post, dados, proj):
 
 def do_post(post, yt_dados, ig_dados=None, proj=None, tt_dados=None):
     """Metricas normalizadas do post; no YouTube e no Instagram, os numeros ao vivo substituem os
-    da Buffer (que atualiza ~1x por dia). Devolve (metricas, ao_vivo)."""
+    gravados no post. Devolve (metricas, ao_vivo)."""
     m = norm(post.get("metricas"))
     vivo = None
     if post.get("rede") == "youtube":

@@ -41,7 +41,7 @@ def _ler_local():
 # (o plano gratis do Upstash tem limite de comandos por mes). Chaves "lentas" ficam mais tempo.
 _memo = {}
 _TTL = 4
-_TTL_LONGO = {"usuarios": 60, "buffer_org:": 3600}
+_TTL_LONGO = {"usuarios": 60}
 
 
 def _ttl(chave):

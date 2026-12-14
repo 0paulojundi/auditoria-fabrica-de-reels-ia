@@ -13,7 +13,7 @@
   </div>
   {{ sync_status(atualizado) }}
 </div>
-{% if d.erro %}<div class="flash alerta">Não consegui ler a Buffer deste perfil: {{ d.erro }}</div>{% endif %}
+{% if d.erro %}<div class="flash alerta">Leitura dos posts: {{ d.erro }}</div>{% endif %}
 
 <div class="grade g4">
   <div class="card kpi amarelo-k reveal"><div class="rot">{{ ic('dinheiro') }}Faturamento hoje</div><div class="val" data-count="{{ V.bruto_dia / 100 }}" data-fmt="brl">R$ 0</div><div class="sub">{{ V.qtd_dia }} venda(s) · inclui order bumps</div>{{ ic('dinheiro','ico') }}</div>
@@ -51,7 +51,7 @@
 
 <div class="card secao reveal"><div class="cab"><h2>Vendas do perfil {{ P.tag }}</h2><span class="mut peq">por dia · últimos 30 dias</span></div><div id="g-dias"></div></div>
 
-<div class="card secao reveal"><div class="cab"><h2>Vídeos</h2><span class="mut peq">views em cada rede · ponto verde = ao vivo · "medindo…" = a Buffer ainda não mediu (~1 dia)</span></div>
+<div class="card secao reveal"><div class="cab"><h2>Vídeos</h2><span class="mut peq">views em cada rede · ponto verde = ao vivo · "medindo…" = a rede ainda não liberou as métricas</span></div>
   <div class="tabela-wrap"><table>
     <thead><tr><th>#</th><th>Vídeo</th><th>Data</th>{% for r in REDES %}<th class="n"><span class="rede"><i style="background:{{ REDE_COR[r] }}"></i>{{ REDE_NOME[r] }}</span></th>{% endfor %}<th class="n">Total</th></tr></thead>
     <tbody>{% for v in d.videos %}<tr>
@@ -60,12 +60,12 @@
       <td class="mut peq" style="white-space:nowrap">{{ local(v.quando) }}</td>
       {% for r in REDES %}{% set i = v.redes.get(r) %}<td class="n" style="white-space:nowrap">
         {% if not i %}<span class="mut">–</span>
-        {% elif i.status == 'sent' and i.aguardando %}<span class="selo agendado" title="{{ 'Conecte a chave do YouTube (YOUTUBE_API_KEY) para ver na hora.' if r == 'youtube' else 'A Buffer mede as métricas cerca de 1x por dia.' }}">medindo…</span>{% if i.link %} <a href="{{ i.link }}" target="_blank" rel="noopener noreferrer" title="Abrir post">↗</a>{% endif %}
+        {% elif i.status == 'sent' and i.aguardando %}<span class="selo agendado" title="{{ 'Conecte a chave do YouTube (YOUTUBE_API_KEY) para ver na hora.' if r == 'youtube' else 'A rede ainda não liberou as métricas deste post.' }}">medindo…</span>{% if i.link %} <a href="{{ i.link }}" target="_blank" rel="noopener noreferrer" title="Abrir post">↗</a>{% endif %}
         {% elif i.status == 'sent' %}{% if i.ao_vivo %}<span class="vivo" title="Ao vivo" style="display:inline-block;width:6px;height:6px;margin-right:5px;vertical-align:middle"></span>{% endif %}<span title="{% for k, rot, _ in COLUNAS %}{% if i.m.get(k) is not none %}{{ rot }}: {{ num(i.m.get(k), 1 if k in ('eng','media') else 0) }}&#10;{% endif %}{% endfor %}">{{ num(i.m.get('views') or 0) }}</span>{% if i.link %} <a href="{{ i.link }}" target="_blank" rel="noopener noreferrer" title="Abrir post">↗</a>{% endif %}
         {% elif i.status == 'error' %}<span class="selo erro"><i></i>Erro</span>
         {% else %}<span class="selo agendado">{{ STATUS.get(i.status, i.status) }}</span>{% endif %}</td>{% endfor %}
       <td class="n"><b>{{ num(v.views) if v.publicado else '–' }}</b></td>
-    </tr>{% else %}<tr><td colspan="7"><div class="vazio">Nenhum post encontrado na Buffer deste perfil.</div></td></tr>{% endfor %}</tbody>
+    </tr>{% else %}<tr><td colspan="7"><div class="vazio">Nenhum post encontrado nas redes conectadas deste perfil.</div></td></tr>{% endfor %}</tbody>
   </table></div>
   <div class="mut peq" style="margin-top:8px">Passe o mouse sobre o número para ver alcance, curtidas, comentários, compartilhamentos e tempo assistido.</div>
 </div>

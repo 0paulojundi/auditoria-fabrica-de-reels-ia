@@ -2,13 +2,13 @@
 <div class="grade g3">{% for r in REDES %}{% set x = rs.redes[r] %}
   <div class="card rede-card reveal">
     <div class="rc-cab"><i style="background:{{ REDE_COR[r] }}"></i><h3>{{ REDE_NOME[r] }}</h3>
-      <span class="mut peq">{% if r == 'youtube' %}<span class="vivo" style="display:inline-block;width:6px;height:6px;margin-right:5px;vertical-align:middle"></span>ao vivo{% else %}Buffer · 1x por dia{% endif %}</span></div>
+      <span class="mut peq"><span class="vivo" style="display:inline-block;width:6px;height:6px;margin-right:5px;vertical-align:middle"></span>ao vivo · API</span></div>
     <div class="rc-grade">
-      {% set ant = r != 'youtube' %}
+      {% set ant = false %}
       {% set d1 = (rs.dia_buffer if ant else rs.ontem) %}{% set d2 = (rs.dia_buffer2 if ant else rs.ontem) %}
       {% set l1 = ('Views de ' ~ d1[8:10] ~ '/' ~ d1[5:7] ~ ' (dia anterior)') if ant else 'Views de hoje' %}
-      <div><small>{{ l1 }}</small><b data-count="{{ x.views.hoje }}">0</b><em>{{ 'fechado pela Buffer' if ant else 'ao vivo' }}</em></div>
-      <div><small>{{ ('Curtidas de ' ~ d1[8:10] ~ '/' ~ d1[5:7] ~ ' (dia anterior)') if ant else 'Curtidas de hoje' }}</small><b data-count="{{ x.curtidas.hoje }}">0</b><em>{{ 'fechado pela Buffer' if ant else 'ao vivo' }}</em></div>
+      <div><small>{{ l1 }}</small><b data-count="{{ x.views.hoje }}">0</b><em>{{ 'dia fechado' if ant else 'ao vivo' }}</em></div>
+      <div><small>{{ ('Curtidas de ' ~ d1[8:10] ~ '/' ~ d1[5:7] ~ ' (dia anterior)') if ant else 'Curtidas de hoje' }}</small><b data-count="{{ x.curtidas.hoje }}">0</b><em>{{ 'dia fechado' if ant else 'ao vivo' }}</em></div>
       {% if not ant %}{% set dd = rs.ontem %}
       <div><small>Views de {{ dd[8:10] }}/{{ dd[5:7] }} (ontem)</small><b data-count="{{ x.views.ontem }}">0</b><em>dia fechado</em></div>
       <div><small>Curtidas de {{ dd[8:10] }}/{{ dd[5:7] }} (ontem)</small><b data-count="{{ x.curtidas.ontem }}">0</b><em>dia fechado</em></div>
@@ -18,6 +18,6 @@
     </div>
   </div>{% endfor %}
 </div>
-<div class="mut peq" style="margin-top:8px">Instagram e TikTok: a Buffer mede 1x por dia (~3h23) e essa medição conta como o dia anterior, então o "dia" mostra o dia fechado (ontem); o total está sempre atual. YouTube: sobe ao longo do dia.
+<div class="mut peq" style="margin-top:8px">Números lidos direto das APIs do YouTube, Instagram e TikTok (a cada 10 a 15 min): o "hoje" sobe ao longo do dia.
 {% if not rs.tem_hist %} O app começou a guardar os números hoje: dia, semana e mês contam a partir da 1ª leitura.{% elif rs.desde %} Histórico desde {{ rs.desde[8:10] }}/{{ rs.desde[5:7] }}: o mês conta a partir dessa data.{% endif %}</div>
 {% endmacro %}

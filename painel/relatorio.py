@@ -119,7 +119,7 @@ def _diagnostico(titulo, v, mediana, dur):
         nome = REDE_NOME[r]
         views = x.get("views") or 0
         if x.get("aguardando") or (r != "youtube" and not views):
-            L.append(f"{nome}: ainda sem medição da Buffer (ela mede 1x por dia).")
+            L.append(f"{nome}: a rede ainda não liberou as métricas deste post.")
             continue
         media = x.get("media")
         if media:
@@ -398,7 +398,7 @@ def analise(rel):
             f"{t} ({REDE_NOME[r]}, {n})" for n, t, r in gancho[:4]) + ".")
     pend = sum(1 for p in projs for v in p["videos"] for r, x in v["redes"].items() if r != "youtube" and not (x.get("views") or 0))
     if pend:
-        L.append(f"**Atenção:** {pend} post(s) de Instagram/TikTok ainda sem views medidas pela Buffer (ela mede 1x por dia); entram no próximo relatório.")
+        L.append(f"**Atenção:** {pend} post(s) de Instagram/TikTok ainda sem views liberadas pela rede; entram no próximo relatório.")
     if rel["foto"]["sem_foto"]:
         L.append("**Aviso:** esta semana não tinha a foto congelada de segunda 23h00 (recurso novo), então os números são os de "
                  f"{sync.iso(rel['foto']['em']).astimezone(TZ).strftime('%d/%m %H:%M')}. A partir da próxima segunda o corte é exato.")
@@ -450,7 +450,7 @@ def md(rel):
     o = [f"# Relatório semanal · {dm(ini)} 23h01 a {dm(fim)}/{fim.year} 23h00", "",
          f"Gerado em {gerado.strftime('%d/%m/%Y %H:%M')} (Brasília). Dados congelados na segunda 23h00"
          + (f" (foto de {sync.iso(rel['foto']['em']).astimezone(TZ).strftime('%d/%m %H:%M')})" if rel['foto'].get('em') else "")
-         + ". Fontes: Buffer (Instagram e TikTok), API do YouTube e vendas (Kiwify, com order bumps).",
+         + ". Fontes: APIs do YouTube, Instagram e TikTok e vendas (Kiwify, com order bumps).",
          f"Verificação: relatório montado {ver['passagens']} vezes, passagens idênticas e {len(ver['checagens'])} conferências aprovadas.", "",
          "## Visão geral dos perfis", "",
          "| Perfil | Vídeos novos | Views (semana) | Curtidas (semana) | Views (total) | Curtidas (total) | Stories | Vendas | Faturamento |",
@@ -484,7 +484,7 @@ def md(rel):
                 x = v["redes"].get(r)
                 if not x:
                     continue
-                o.append(f"| {REDE_NOME[r]}{' (aguardando Buffer)' if x['aguardando'] else ''} | {fmt(x['views'])} | {fmt(x['ganho_views'])} | "
+                o.append(f"| {REDE_NOME[r]}{' (aguardando métricas)' if x['aguardando'] else ''} | {fmt(x['views'])} | {fmt(x['ganho_views'])} | "
                          f"{fmt(x['alcance'])} | {fmt(x['curtidas'])} | {fmt(x['comentarios'])} | {fmt(x['compart'])} | {fmt(x['salvos'])} | "
                          f"{fmt(x['eng'], 1) if x['eng'] is not None else '–'} | {fmt(x['media'], 1) if x['media'] is not None else '–'} | "
                          f"{fmt(x['tempo'], 1) if x['tempo'] is not None else '–'} |")
@@ -508,8 +508,8 @@ def md(rel):
         if p.get("insight"):
             o += ["", f"### Leitura qualitativa da revisão semanal ({p.get('insight_semana') or ''})", ""] + p["insight"].splitlines()
     o += ["", "## Resumo e análise final", ""] + [f"- {t}" for t in rel_v["analise"]]
-    o += ["", "*Notas: \"semana\" é o ganho entre a foto da segunda anterior 23h00 e a foto desta segunda 23h00. Instagram e TikTok vêm da Buffer "
-          "(mede 1x por dia); o YouTube vem direto da API. Métricas que a rede não entrega aparecem como –. Stories não entram nos posts.*", ""]
+    o += ["", "*Notas: \"semana\" é o ganho entre a foto da segunda anterior 23h00 e a foto desta segunda 23h00. YouTube, Instagram e TikTok vêm "
+          "direto das APIs de cada rede. Métricas que a rede não entrega aparecem como –. Stories não entram nos posts.*", ""]
     return "\n".join(o)
 
 

@@ -1,4 +1,4 @@
-"""Clientes da Buffer (posts e metricas) e da Kiwify (vendas e webhook)."""
+"""Clientes de leitura: YouTube (chave de API), Instagram, TikTok (Research API) e Kiwify (vendas e webhook)."""
 import json
 import re
 import time
@@ -10,33 +10,8 @@ import requests
 from . import store
 from .config import NOME_PROJ, PERFIL_SEM_NOME, PRODUTOS, PROJETOS, TAG_PROJ, env
 
-# ------------------------------------------------------------------ Buffer
-BUFFER_API = "https://api.buffer.com"
-CAMPOS_POST = ("id status dueAt sentAt externalLink channelService text "
-               "metadata { ... on InstagramPostMetadata { type } ... on TiktokPostMetadata { type } "
-               "... on YoutubePostMetadata { type } } "
-               "metricsUpdatedAt metrics { name value unit }")
-
-
 class FonteErro(RuntimeError):
     pass
-
-
-def _gql(chave, query, variaveis=None):
-    for _ in range(3):
-        r = requests.post(BUFFER_API, json={"query": query, "variables": variaveis or {}},
-                          headers={"Authorization": f"Bearer {chave}"}, timeout=40)
-        if r.status_code == 429:
-            time.sleep(min(int(r.headers.get("Retry-After", "5")), 10))
-            continue
-        if r.status_code == 401:
-            raise FonteErro("Chave da Buffer invalida (401).")
-        r.raise_for_status()
-        j = r.json()
-        if j.get("errors"):
-            raise FonteErro(str(j["errors"])[:300])
-        return j["data"]
-    raise FonteErro("Buffer: limite de requisicoes atingido, tente mais tarde.")
 
 
 # ------------------------------------------------------------------ YouTube (numeros ao vivo)
@@ -321,28 +296,6 @@ def ig_midias(token, metricas=IG_MET_REELS, depois=None, conta_id=None):
             out.append({"codigo": cod, "id": m.get("id"), "quando": m.get("timestamp"), "m": met})
     prox = ((j.get("paging") or {}).get("cursors") or {}).get("after") if (j.get("paging") or {}).get("next") else None
     return out, prox, uso
-
-
-def buffer_posts(proj):
-    """Todos os posts (agendados, publicados, com erro) da conta Buffer do projeto."""
-    chave = env(PROJETOS[proj]["buffer_env"])
-    if not chave:
-        raise FonteErro(f"Falta a variavel {PROJETOS[proj]['buffer_env']}.")
-    org = store.get(f"buffer_org:{proj}")
-    if not org:
-        org = _gql(chave, "query { account { organizations { id } } }")["account"]["organizations"][0]["id"]
-        store.put(f"buffer_org:{proj}", org)
-    q = ("query($org: OrganizationId!, $after: String) { posts(first: 100, after: $after, "
-         "input: { organizationId: $org, filter: { status: [scheduled, sending, sent, error] } }) "
-         "{ edges { node { %s } } pageInfo { hasNextPage endCursor } } }") % CAMPOS_POST
-    out, after = [], None
-    for _ in range(10):
-        d = _gql(chave, q, {"org": org, "after": after})["posts"]
-        out += [e["node"] for e in d["edges"]]
-        if not d["pageInfo"]["hasNextPage"]:
-            break
-        after = d["pageInfo"]["endCursor"]
-    return out
 
 
 # ------------------------------------------------------------------ Kiwify

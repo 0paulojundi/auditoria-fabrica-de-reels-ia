@@ -163,13 +163,13 @@ def dados_projeto(p, fonte=None, ref=None):
                                 "link": i.get("link"), "metricas": i.get("metricas") or {}, "m": norm(i.get("metricas"))})
             continue
         n_posts += 1
-        m, ao_vivo = do_post(i, yt, ig, p, tt)  # YouTube: numeros ao vivo no lugar dos da Buffer (1x/dia)
+        m, ao_vivo = do_post(i, yt, ig, p, tt)  # YouTube: leitura rapida pela chave de API
         quando = sync.iso(i.get("sentAt") or i.get("dueAt"))
         if ao_vivo:
             i = {**i, "ao_vivo": True}
         elif i.get("status") == "sent" and quando and agora_ - quando < timedelta(hours=48) \
                 and not any(isinstance(x, (int, float)) and x for x in m.values()):
-            # a Buffer so mede ~1x por dia: zero logo apos o post quer dizer "ainda nao medido", nao zero views
+            # as redes demoram a liberar os insights: zero logo apos o post quer dizer "ainda nao medido"
             i = {**i, "aguardando": True}
         chave = i["titulo"]
         v = videos.setdefault(chave, {"titulo": chave, "redes": {}, "quando": quando, "views": 0})
@@ -265,7 +265,7 @@ def dados_vendas(projs, dias=30, sem=False):
 
 def dados_evolucao(projs):
     """Ganho por dia (views, curtidas, comentarios) de cada perfil e rede, a partir do historico
-    acumulado (Buffer + YouTube ao vivo). O 1o dia registrado so serve de base."""
+    acumulado (APIs das redes). O 1o dia registrado so serve de base."""
     hist = store.get("historico", {}) or {}
     todos = sorted({d for p in projs for d in (hist.get(p) or {})})
     if len(todos) < 2:
@@ -296,7 +296,7 @@ def dados_evolucao(projs):
 
 def resumo_redes(evo, dps):
     """Views e curtidas por rede: hoje (agora - fim de ontem), ontem, semana (7 dias) e mes (30 dias),
-    somando os perfis. "Agora" vem dos numeros atuais (YouTube ao vivo, Instagram/TikTok da Buffer);
+    somando os perfis. "Agora" vem dos numeros atuais (ao vivo, pelas APIs das redes);
     sem o retrato de um dia anterior, a base e o 1o retrato guardado (o app ainda esta comecando)."""
     hist = store.get("historico", {}) or {}
     bases = store.get("historico_base", {}) or {}
@@ -346,7 +346,7 @@ def resumo_redes(evo, dps):
             desde = "hoje"
         elif antes[0] > (hoje - timedelta(days=30)).isoformat():
             desde = desde or antes[0]
-        kb = hoje   # Instagram/TikTok: "dia anterior" = ontem no calendario; a medicao da Buffer (~3h23) entra nele
+        kb = hoje   # redes medidas 1x por dia (REDES_BUFFER, hoje vazio): "dia" = dia anterior fechado
         for r in REDES:
             for k in MET:
                 agora_ = d["tot"][r].get(k, 0) or 0
@@ -354,14 +354,14 @@ def resumo_redes(evo, dps):
                 if not ks:
                     continue
                 if r in REDES_BUFFER:
-                    # "dia" = ultimo dia fechado (dia da Buffer - 1), "ontem" = o dia antes; total a parte
+                    # "dia" = ultimo dia fechado, "ontem" = o dia antes; total a parte
                     f1 = fim(kb, 1)
                     x["hoje"] += max(0, val(f1, r, k) - val(fim(kb, 2), r, k))
                     x["ontem"] += max(0, val(fim(kb, 2), r, k) - val(fim(kb, 3), r, k))
                     x["semana"] += max(0, val(f1, r, k) - val(fim(kb, 8), r, k))
                     x["mes"] += max(0, val(f1, r, k) - val(fim(kb, 31), r, k))
                 else:
-                    # YouTube ao vivo: hoje = agora - fim de ontem; ontem = fim de ontem - fim de anteontem
+                    # ao vivo: hoje = agora - fim de ontem; ontem = fim de ontem - fim de anteontem
                     f1 = fim(hoje, 1)
                     x["hoje"] += max(0, agora_ - val(f1, r, k))
                     x["ontem"] += max(0, val(f1, r, k) - val(fim(hoje, 2), r, k))
@@ -646,7 +646,6 @@ def integracoes():
         return redirect(url_for("integracoes"))
     status = {"redis": store.USANDO_REDIS, "kiwify": fontes.kiwify_ok(), "webhook_token": bool(env("KIWIFY_WEBHOOK_TOKEN")),
               "vapid": bool(env("VAPID_PRIVATE_KEY")), "cron": bool(env("CRON_SECRET")), "sync_token": bool(env("SYNC_TOKEN")),
-              "buffer": {p: bool(env(PROJETOS[p]["buffer_env"])) for p in PROJETOS},
               "youtube": bool(env("YOUTUBE_API_KEY")), "yt": store.get("yt_vivo", {}) or {},
               "tiktok": fontes.tiktok_ok(),
               "tt": {k: v for k, v in (store.get("tt_vivo", {}) or {}).items() if k != "dados"},
